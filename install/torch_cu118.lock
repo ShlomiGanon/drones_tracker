@@ -1,0 +1,3 @@
+# torch_cu118.lock: PyTorch cu118 wheels for Python 3.10 win_amd64 (sha256 from the download.pytorch.org index)
+torch @ https://download.pytorch.org/whl/cu118/torch-2.5.1%2Bcu118-cp310-cp310-win_amd64.whl --hash=sha256:0d8b4ebe8429e8bcaf7ae833531b2949169db788d5ed5accaabb481175c7443c
+torchvision @ https://download.pytorch.org/whl/cu118/torchvision-0.20.1%2Bcu118-cp310-cp310-win_amd64.whl --hash=sha256:cef97b596795536256e58ebad25b70d9544dc7b7603b9891d178b1ea915d9ec1

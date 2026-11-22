@@ -1,0 +1,14 @@
+# Let git detect text files and store them with LF line endings
+* text=auto
+
+# Windows batch files must be checked out with CRLF (cmd.exe can mis-handle labels/goto with LF)
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.ps1 text eol=crlf
+
+# Binary files: never convert line endings or diff them
+*.bundle binary
+*.pdf    binary
+*.t7     binary
+*.tar    binary
+*.pth    binary
