@@ -1,0 +1,16 @@
+# Let Git handle line endings for normal text files
+* text=auto
+
+# Windows batch files must keep Windows line endings, or cmd.exe can misbehave
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+# Keep everything inside repo/ exactly as it is, byte for byte.
+# The authors' code there is checked against setup/upstream_benchmark.sha1.
+/repo/** -text
+
+# Never change these
+*.pdf  binary
+*.png  binary
+*.jpg  binary
+*.dat  binary

@@ -1,0 +1,52 @@
+# Files that are created or downloaded on each PC and must NOT go into Git.
+# (A leading "/" means "only at the top of the project", so the authors' own
+#  folders with the same names inside repo/ are not affected.)
+
+# Python environment made by START.bat
+/.venv/
+
+# Tools and installers downloaded by START.bat (ffmpeg, Python installer)
+/tools/
+
+# Model files (about 445 MB) - START.bat downloads them from the GitHub Release
+/repo/weights/
+
+# Optional evaluation toolkit - downloaded only if you ask for it.
+# Our own small script in that folder IS kept in Git.
+/repo/evaluation/*
+!/repo/evaluation/evaluate_one_sequence.py
+
+# Your videos and your results
+/data/input/*
+!/data/input/README.txt
+/data/output/
+/data/work/
+
+# Log files
+/logs/
+
+# Your saved GitHub token (encrypted; only works for your Windows user on your PC)
+/github_token.dat
+
+# Python cache files
+__pycache__/
+*.py[cod]
+
+# Large model and video files should never be committed by mistake
+*.pth
+*.pth.tar
+*.t7
+*.ckpt
+*.onnx
+*.mp4
+*.avi
+*.mov
+*.mkv
+
+# Windows / editor clutter
+Thumbs.db
+desktop.ini
+.DS_Store
+.vscode/
+.idea/
+.claude/settings.local.json

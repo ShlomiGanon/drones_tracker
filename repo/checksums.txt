@@ -1,0 +1,6 @@
+# SHA256  size_bytes  relative_path (relative to repo\), computed 08/11/2026 after download from the authors' Google Drive folder 1MaQk8MA_63wHam6Bwr44NYHIg4pPl1qd
+13b64ac1c4469cbd1e4fa1d052d6b7689891de7ce74da07cf09ce8b1f4c09614  14489310  weights/pretrained/multi_uav-ir.t7
+175736d7546e1739a71e55ab0c218529d40d1837fac221ab50db33cd7c13ce61  14491078  weights/pretrained/multi_uav-rgb.t7
+fb8db177e5ef926378db6f24e805b054d7e52ae3bd425ded774e2faced8e5b51  107735323  weights/YOLOX_outputs/yolox_s_2_def-tuning-fusion-head/best_ckpt.pth.tar
+f9e60347f56611602666ef285ddad86d82d7e57fd20b38e888c9f9e3bab3e6d7  185247135  weights/YOLOX_outputs/yolox_s_2_stn-tuning-fusion-head/best_ckpt.pth.tar
+efa191ac3abfe7a2d1d74416417ba12172e22441e9feb0645ad10c9e16fcdf92  143674141  weights/YOLOX_outputs/yolox_s_2_stream/best_ckpt.pth.tar
