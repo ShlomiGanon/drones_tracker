@@ -292,7 +292,8 @@ function Get-ProgramOutput([string]$exe, [string[]]$arguments) {
     $old = $ErrorActionPreference
     $ErrorActionPreference = 'Continue'
     try {
-        $out = & $exe @arguments 2>$null
+        # Catch the program's error messages and throw them away, so they are not shown in red.
+        $out = & $exe @arguments 2>&1 | Where-Object { $_ -isnot [System.Management.Automation.ErrorRecord] }
         if ($LASTEXITCODE -ne 0) { return $null }
         $last = @($out | Where-Object { "$_".Trim() }) | Select-Object -Last 1
         if ($null -eq $last) { return $null }
