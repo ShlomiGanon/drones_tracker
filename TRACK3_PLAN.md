@@ -16,11 +16,12 @@ You are an engineering agent working on the owner’s computer. This plan replac
 - If a source contradicts this plan, the source wins. Tell the owner what changed.
 - Ask before any step over about 2 hours of GPU time, before downloading more than about 50 GB, and **before every push**.
 - Long runs must work unattended and resume: one output file per sequence, finished ones are skipped.
+- **During long work, tell the owner at every 10% how much is done and how much time is left** (6.5).
 
 ### Decided by the owner
 
 - The dataset is MM-UAV, the dataset of the paper being presented.
-- The run covers 40 labelled sequences. More only if time is left.
+- The run covers 40 labelled sequences. After their scores are ready, you ask the owner whether to download more (4.5). Nothing beyond the 40 is downloaded or run without a yes.
 - Competitors come from the paper, and they may work without the Event camera.
 - The comparison is your job, run from the command line. **It gets no button.** You download the data and run it yourself.
 - One side-by-side video shows all three trackers on the same clip, each with its own ID bar (section 9).
@@ -36,7 +37,7 @@ Use the default without waiting.
 | --- | --- | --- | --- |
 | D1 | Button runs on files without labels | Annotated video only, no scores | Refuse them |
 | D2 | Alignment variant of MMA-SORT | DefConv | STN |
-| D3 | After the 40 | Run the other 81 test sequences as one block, only if time is left | Stop at 40 |
+| D3 | After the 40 | Stop at 40, unless the owner says yes to the question in 4.5 | The other 81 test sequences, or the whole archive |
 | D4 | Camera shown in the clip | Thermal (IR) | Colour (RGB) |
 | D5 | Annotated videos | All 40, after the scores | A few sequences only |
 
@@ -57,15 +58,16 @@ The run and its scores come first. Everything that only makes them nicer comes a
 | 3 | **Probe the download, then fetch the 40 sequences** (4) | 24 Dec, at the same time as step 4 |
 | 4 | Evaluator check on published tracks (7.2) | 24 Dec |
 | 5 | Detection pass, the three tracker passes, equality test on 1 sequence (5, 6) | 24 Dec |
-| 6 | Measure speed, tell the owner the time, run all 40 | Night of 24 Dec |
+| 6 | Take the speed from the one-sequence check, tell the owner the estimated time, ask once, run all 40 with progress messages (6.5) | Night of 24 Dec |
 | 7 | Format check, scores, tables (7) | 25 Dec |
 | 8 | Events, clip shortlist, side-by-side video, annotated videos (9) | 25 to 26 Dec |
 | 9 | Two buttons in `START.bat`, systems form (8). Never before the scores exist | 26 Dec |
 | 10 | Report (10) | 26 Dec |
-| 11 | Publishing, only after a yes, and never before the talk material is ready (12) | Later is fine |
-| 12 | Results notice, the owner’s go-ahead, cleanup (13) | Last on this computer |
+| 11 | **Ask the owner whether to download more** (4.5). Ask once the scores and the clip are ready, and wait for the answer | After steps 7 and 8 |
+| 12 | Publishing, only after a yes, and never before the talk material is ready (12) | Later is fine |
+| 13 | Results notice, the owner’s go-ahead, cleanup (13). Only after the question of step 11 is settled | Last on this computer |
 
-**If time runs short, drop in this order:** extra 81 sequences; annotated videos of all sequences; the two buttons and the systems form; side-by-side video. If the run itself is too slow, report the first 20 or the first 10 sequences of the list instead of 40, and say so. **Never drop:** our own run of all three trackers on the same sequences, the scores, the results notice and the cleanup.
+**If time runs short, drop in this order:** annotated videos of all sequences; the two buttons and the systems form; side-by-side video. If the run itself is too slow, report the first 20 or the first 10 sequences of the list instead of 40, and say so. **Never drop:** our own run of all three trackers on the same sequences, the scores, the results notice and the cleanup.
 
 **Time for the detection pass.** The 40 sequences have exactly 87,000 frames. The detector runs once, not once per tracker.
 
@@ -76,7 +78,7 @@ The run and its scores come first. Everything that only makes them nicer comes a
 | 20 FPS | 1.2 h | 0.6 h | 0.3 h |
 | 40 FPS | 0.6 h | 0.3 h | 0.2 h |
 
-The tracker passes come on top. Until you have measured, say `not measured yet`.
+The tracker passes come on top. The one-sequence check gives the real speed, so no extra test run is needed. Until then, say `not measured yet`.
 
 ## 2. The computer: one folder, a manifest, no leftovers
 
@@ -236,7 +238,7 @@ Run in this order, so that the first 10 or 20 stay a valid smaller sample. Save 
 0045 1816 0999 0408 0788 0912 1084 0996 0648 0335
 ```
 
-For D3, the other 81 in the same shuffle, as `configs/rest_seqs.txt`:
+The other 81 in the same shuffle, as `configs/rest_seqs.txt`. **Do not download or run them without a yes to the question in 4.5:**
 
 ```text
 1092 1023 1842 0801 0062 0920 1088 0928 0339 1082
@@ -264,7 +266,7 @@ How the 40 compare with the full test set, by the toolkit’s own attribute list
 
 Fast motion and overlap are under-represented. Say so in the report.
 
-**Never replace a sequence because of its score.** If one cannot be downloaded, take the next one from the second list and report it.
+**Never replace a sequence because of its score.** If one cannot be downloaded, take the next one from the second list and report it. This replacement needs no extra yes.
 
 ### 4.4 Weights and checks
 
@@ -272,6 +274,22 @@ Fast motion and overlap are under-represented. Say so in the report.
 - **MMA-SORT was trained on the 1,200 training sequences.** The 121 test sequences were not used, so this is a fair test for it.
 - **Confirm the data before a long run:** for each sequence the three folders hold the same number of images as `seqLength` in the toolkit’s `seqinfo.ini`; image sizes match 4.1; labels drawn on 3 frames of 5 sequences sit on the drones, in both cameras. A shift means wrong frame numbering.
 - Map frames by sorted name to numbers 1 to N.
+
+### 4.5 Ask before downloading more
+
+Do this **after** the scores of the 40 and the clip are ready. It must not delay them. Ask the owner one question and wait:
+
+> The 40 sequences are finished. Should I download more?
+>
+> 1. **Stay at 40.** Nothing more is downloaded.
+> 2. **The other 81 test sequences:** [size] GB, about [time] to download and [time] to run. They make the result stronger, because together with the 40 they are the paper’s full test set.
+> 3. **The whole archive:** 383 GB, about [time] to download. The other 1,200 sequences are the ones MMA-SORT was trained on, so they add no fair scores.
+
+- Fill in real numbers: the size from `plan` with `rest_seqs.txt`, the times from the measured download and run speeds. By estimate the 81 are about 24 GB and have 174,351 frames.
+- **No answer or a no means 40.** The reported result then stays the 40.
+- With a yes to the 81: run them with the same code, weights and settings, reuse the finished 40, and publish the larger result only when all three trackers have finished all 121. Until then the 40 remain the reported result. Never mix the two in one table.
+- With a yes to the whole archive: check the free space on D: first. Never use the training sequences for scores.
+- Do not send the results notice or start the cleanup (13) before this question is settled.
 
 ## 5. The three trackers
 
@@ -412,6 +430,18 @@ Then compare with the published MMA-SORT (DefConv) track file of the same sequen
 - At least one of A1 and A2 stays ON.
 - **With every system ON, the original trackers run, not the copies.** The main result must not depend on this section. Build the switches after the scores.
 
+### 6.5 Progress messages
+
+The owner wants to know, while you work, how much is done and how long it will still take.
+
+- **At every 10%, send a short message in the chat:** percent done, estimated time left, the current stage, finished sequences out of 40, and any failure. Example: `Detection 30%, about 1 h 10 min left. 12 of 40 sequences, no failures.`
+- **Three kinds of work report this way:** the download, the runs (detection, then each tracker) and the video rendering. Percent and time are for the current stage, so always name the stage. Add the time for the whole run once every stage has a measured speed.
+- **The percent is counted, never guessed:** processed frames divided by all frames of the list (87,000 for the 40), and for the download the finished reads divided by all reads.
+- **The time left is calculated again for every message,** from the real speed of this run so far: what is left divided by that speed. After a restart, count only the work since the restart. Say “about”, because it is an estimate.
+- Every script writes `progress.json` after each finished unit: stage, done, total, percent, seconds left, finished sequences, failures, time. You read this file and never stop a run to look.
+- Run long work in the background, look at the file at regular intervals, and report a failure at once instead of at the next 10%.
+- If your tool cannot send a message by itself while a run is going, say so before the run. Then open a second window for the owner with `python -m mmuav_eval.cli progress --watch`, which shows the same line.
+
 ## 7. Scoring
 
 ### 7.1 Which frames count
@@ -462,6 +492,7 @@ D:\mmuav_work\outputs\
       metrics\summary.csv  per_sequence.csv
       videos\<camera>\<SEQ>.mp4
       logs\run_log.json    status, seconds, frames processed, errors
+    progress.json          stage, done, total, percent, seconds left (6.5)
     comparison\comparison.md  comparison.csv
     side_by_side\          section 9
   REPORT.md  README.txt  SHA256SUMS.txt
@@ -480,6 +511,7 @@ python -m mmuav_eval.cli compare --fixed-list 40                       # everyth
 python -m mmuav_eval.cli clip    --candidates 3                        # section 9
 python -m mmuav_eval.cli run     --systems KF,AREID,MREID,A1,A2,A3,TB --input-list <file>
 python -m mmuav_eval.cli plan    <same arguments> --json               # inspects, runs nothing
+python -m mmuav_eval.cli progress --watch                              # percent and time left, live
 python -m mmuav_eval.cli systems --json
 python -m mmuav_eval.cli competitor-status
 ```
@@ -638,11 +670,11 @@ Before making it visible, scan all files and the single commit for email address
 
 ## 13. Results notice and cleanup
 
-Anything that must be pushed or published from this computer happens before this section, or later from another one.
+Anything that must be pushed or published from this computer happens before this section, or later from another one. The question in 4.5 must be settled first.
 
 ### 13.1 Hard stop: tell the owner to take the results
 
-When the runs are finished, write `README.txt` and `SHA256SUMS.txt` into the results folder and send this notice. **Then wait.**
+When the runs are finished and the owner has answered the question in 4.5, write `README.txt` and `SHA256SUMS.txt` into the results folder and send this notice. **Then wait.**
 
 > The runs are finished. Your results are in `D:\mmuav_work\outputs`. It holds: [list of the main files], [number] files, [size] GB. Please go and copy this folder to your own storage now. `SHA256SUMS.txt` lets you check your copy. I will delete nothing until you tell me explicitly to start the cleanup. After the cleanup the results cannot be recovered from this computer.
 
@@ -683,7 +715,7 @@ If the owner has to leave before that, tell them plainly what is still on the co
 1. No-AI-traces check passed, work folder and manifest exist, nothing new on C: that the manifest does not list.
 2. The evaluator reproduces the table in 7.2.
 3. The equality test in 6.3 passes.
-4. One sequence runs through all three trackers and both cameras, passes `check_results.py`, and looks right on 5 drawn frames.
+4. One sequence runs through all three trackers and both cameras, passes `check_results.py`, and looks right on 5 drawn frames. This also gives the speed, and its result counts towards the 40.
 5. Stopping in the middle and starting again repeats no finished sequence.
 
 **Before results are shown**
@@ -699,7 +731,7 @@ If the owner has to leave before that, tell them plainly what is still on the co
 11. The six existing buttons work unchanged. The two new buttons and the command line give identical tracks. A folder with a Hebrew name works, and an unlabelled item gets no score file.
 12. The window contains no comparison button and no competitor name.
 
-**Report to the owner after:** the first check (step 1), the probe with real speed, the one-sequence run with a time estimate, the scores, the clip shortlist, and the results notice.
+**Report to the owner after:** the first check (step 1), the probe with real speed, the one-sequence check with a time estimate, every 10% of long work, the scores, the clip shortlist, the question whether to download more (4.5), and the results notice.
 
 ## Appendix A. `fetch_sequences.py`
 
@@ -947,11 +979,15 @@ def main():
     for g, f, l in jobs:
         if any(not (a.out / e[0]).exists() or (a.out / e[0]).stat().st_size != e[4] for e, _ in g):
             todo.append((g, f, l))
-    done = 0
+    done, start = 0, time.time()
     with ThreadPoolExecutor(a.workers) as pool:
         for files, size in pool.map(lambda j: extract(src, j, a.out), todo):
             done += 1
-            print(f"\rread {done} of {len(todo)}", end="", flush=True)
+            left = (time.time() - start) / done * (len(todo) - done)
+            print(f"\rread {done} of {len(todo)}, about {left / 60:.0f} min left ", end="", flush=True)
+            (a.cache / "progress.json").write_text(
+                f'{{"stage": "download", "done": {done}, "total": {len(todo)}, '
+                f'"percent": {100 * done // len(todo)}, "seconds_left": {left:.0f}}}')
     print(f"\nOK: {len(items)} files present and checked")
 
 
@@ -963,7 +999,7 @@ if __name__ == "__main__":
 
 | Topic | Now |
 | --- | --- |
-| Data | MM-UAV instead of Track 3, 40 fixed test sequences with public labels |
+| Data | MM-UAV instead of Track 3, 40 fixed test sequences with public labels. More only after a yes |
 | Event camera | On again, because MM-UAV has it |
 | Competitors | BoT-SORT and OC-SORT on the same detections, both run by us. The config is a list and stays pluggable |
 | First-frame boxes, detector path choice, thermal-only branch | Dropped. They were needed only for Track 3 |

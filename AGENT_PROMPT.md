@@ -61,7 +61,11 @@ On 24 Dec 2026 the last commit of `installed-version` was `a383f15`. If you see 
 
 ## When to report to me
 
-Report briefly, starting with the result, after: step 1 and 4 together; the probe, with the real speed and size; the first complete sequence through all three trackers, with a time estimate for all 40; the scores; the three suggested video clips; and the end, when you tell me exactly where the results are and wait.
+Report briefly, starting with the result, after: step 1 and 4 together; the probe, with the real speed and size; the first complete sequence through all three trackers, which confirms that the output is correct and gives a time estimate for all 40; the scores; the three suggested video clips; then the question whether to download more; and the end, when you tell me exactly where the results are and wait.
+
+**During long work (download, runs, video rendering) send me a short message at every 10%:** percent done, about how much time is left, the current stage, finished sequences out of 40, and any failure. Count the percent from finished frames or reads, and calculate the time left again each time from the real speed so far. Section 6.5 of the plan says how.
+
+**Stay with the 40 sequences.** When their scores and the clip are ready, ask me whether to download more, as section 4.5 of the plan says, and wait. Without a yes from me, download and run nothing beyond the 40.
 
 In between, keep working. If you need a decision from me, ask one question at a time.
 
