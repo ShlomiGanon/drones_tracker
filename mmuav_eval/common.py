@@ -25,6 +25,14 @@ def sequence_list(name="eval_seqs.txt"):
     return (PKG / "configs" / name).read_text().split()
 
 
+def fixed_list(n=40):
+    """The first n sequences of the fixed shuffle: 40 are the main list, 121 the full test set."""
+    names = sequence_list() + sequence_list("rest_seqs.txt")
+    if not 1 <= n <= len(names):
+        raise SystemExit(f"STOP: the fixed list has {len(names)} sequences, not {n}")
+    return names[:n]
+
+
 def write_json(path, value):
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)

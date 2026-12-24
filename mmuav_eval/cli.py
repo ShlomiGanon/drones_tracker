@@ -12,7 +12,7 @@ from pathlib import Path
 
 
 def main():
-    from .common import sequence_list
+    from .common import fixed_list
     from .run import run_stage
 
     ap = argparse.ArgumentParser(prog="python -m mmuav_eval.cli")
@@ -32,7 +32,7 @@ def main():
             if not a.watch:
                 return 0
             time.sleep(10)
-    names = sequence_list()[:a.fixed_list]
+    names = fixed_list(a.fixed_list)
     ok = run_stage("detect" if a.action == "detect" else "track", a.out.resolve(), names, a.workers, slug=a.tracker)
     return 0 if ok else 1
 

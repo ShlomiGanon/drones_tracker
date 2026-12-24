@@ -2,7 +2,7 @@
 import sys
 from concurrent.futures import ProcessPoolExecutor
 
-from .common import CAMERAS, sequence_list, toolkit_dir
+from .common import CAMERAS, fixed_list, toolkit_dir
 from .run import expected_length
 from .sequences import load_sequence, read_image
 
@@ -34,7 +34,7 @@ def check(name):
 
 def main():
     with ProcessPoolExecutor(12) as pool:
-        res = list(pool.map(check, sequence_list()))
+        res = list(pool.map(check, fixed_list(int(sys.argv[1]) if len(sys.argv) > 1 else 40)))
     for name, n, bad in res:
         for b in bad:
             print(name, b)

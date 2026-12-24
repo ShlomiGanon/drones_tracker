@@ -7,7 +7,7 @@ import math
 import sys
 from pathlib import Path
 
-from .common import CAMERAS, LABEL_STEP, sequence_list
+from .common import CAMERAS, LABEL_STEP, fixed_list
 from .run import expected_length, track_file
 
 
@@ -48,7 +48,7 @@ def main():
     files = errors = warnings = 0
     for t in a.trackers.split(","):
         for c in CAMERAS:
-            for s in sequence_list()[:a.fixed_list]:
+            for s in fixed_list(a.fixed_list):
                 for kind in ("tracks_full", "tracks_scored"):
                     bad, warn = check_file(track_file(a.out, t, c, s, kind), expected_length(s), kind == "tracks_scored")
                     files += 1

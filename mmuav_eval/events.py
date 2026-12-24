@@ -14,7 +14,7 @@ from pathlib import Path
 import numpy as np
 from scipy.optimize import linear_sum_assignment
 
-from .common import CAMERAS, LABEL_STEP, sequence_list, toolkit_dir
+from .common import CAMERAS, LABEL_STEP, fixed_list, toolkit_dir
 from .run import expected_length, track_file
 from .tables import trackers, write_csv
 
@@ -116,11 +116,12 @@ def windows(gt, res, length, camera, name, window, wanted_pauses):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", type=Path, required=True)
+    ap.add_argument("--fixed-list", type=int, default=40)
     a = ap.parse_args()
     scores = json.loads((a.out / "comparison" / "all_scores.json").read_text())
     rows, cands, bad = [], [], 0
     for c in CAMERAS:
-        for s in sequence_list():
+        for s in fixed_list(a.fixed_list):
             gt = boxes_by_frame(label_file(c, s), labels=True)
             res = {t: match_sequence(gt, boxes_by_frame(track_file(a.out, t, c, s, "tracks_scored"))) for t in main_trackers()}
             for t, (_, ev) in res.items():

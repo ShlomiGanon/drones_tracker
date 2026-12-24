@@ -7,7 +7,7 @@ import csv
 import sys
 from pathlib import Path
 
-from .common import CAMERAS, sequence_list, write_json
+from .common import CAMERAS, fixed_list, write_json
 from .run import competitors, expected_length, track_file
 from .score import FIELDS, combine, evaluate, flat
 
@@ -37,7 +37,7 @@ def main():
     ap.add_argument("--fixed-list", type=int, default=40)
     a = ap.parse_args()
     a.out = a.out.resolve()
-    names, tr = sequence_list()[:a.fixed_list], trackers()
+    names, tr = fixed_list(a.fixed_list), trackers()
     missing = [(t, c, s) for t in tr for c in CAMERAS for s in names if not track_file(a.out, t, c, s, "tracks_scored").exists()]
     if missing:
         sys.exit(f"STOP: {len(missing)} track files are missing, for example {missing[0]}. Nothing was scored.")
