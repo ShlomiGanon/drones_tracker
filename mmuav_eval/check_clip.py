@@ -6,7 +6,9 @@
 2. All three panels show the same source frame, and it is the expected one.
 3. Pauses are exactly 1 second, lie on the event frames of events.csv, and only the
    panels with an event have a red border.
-4. Every colour change and gap in the bars has its event in events.csv, and the reverse.
+4. The zoom box has one place and size on every frame, pauses included, in all three panels,
+   and no other corner ever holds one.
+5. Every colour change and gap in the bars has its event in events.csv, and the reverse.
 """
 import argparse
 import csv
@@ -32,6 +34,23 @@ SEARCH = 3                      # compare with source frames up to 3 before and 
 def is_red(px):
     r, g, b = (int(v) for v in px)
     return r > 200 and g < 120 and b < 120
+
+
+def outline_error(view, x, y, w, h):
+    """How far the four edges at this place are from the zoom box's light outline."""
+    e = np.concatenate([view[y - 1, x - 1:x + w + 1], view[y + h, x - 1:x + w + 1], view[y - 1:y + h + 1, x - 1], view[y - 1:y + h + 1, x + w]])
+    return float(np.abs(e.astype(np.int16) - 240).mean())
+
+
+def find_zoom(view, box):
+    """Search the panel for the zoom box, without assuming that it is in the expected place."""
+    x, y, w, h = box
+    hh, ww = view.shape
+    m = 12
+    places = {(cx + dx, cy + dy, w + dw, h + dh) for cx in (m, ww - w - m) for cy in (m, hh - h - m)
+              for dx in range(-3, 4) for dy in range(-3, 4) for dw, dh in ((0, 0), (-1, 0), (1, 0), (0, -1), (0, 1))}
+    fits = {p: outline_error(view, *p) for p in places}
+    return min(fits, key=fits.get), min(fits.values()), [p for p, e in fits.items() if e < 20 and (abs(p[0] - x) > 6 or abs(p[1] - y) > 6)]
 
 
 def main():
@@ -75,6 +94,7 @@ def main():
     ph = source(start).shape[0]
     top = 80 + (512 - ph) // 2
     p = subprocess.Popen([ffmpeg(), "-loglevel", "error", "-i", str(video), "-f", "rawvideo", "-pix_fmt", "rgb24", "-"], stdout=subprocess.PIPE)
+    zooms = set()
     shown, borders, last, weakest, apart = [], [], None, 1e9, 0.0
     for k, (f, paused) in enumerate(order):
         im = np.frombuffer(p.stdout.read(W * H * 3), np.uint8)
@@ -89,7 +109,9 @@ def main():
             h8, w8 = panel.shape[0] // 8, panel.shape[1] // 8
             err = np.stack([((panel - source(g)[12:ph - 12, 12:628]) ** 2)[:h8 * 8, :w8 * 8].reshape(h8, 8, w8, 8).mean(axis=(1, 3))
                             for g in near])
-            clean = err.min(axis=0) < 150        # leaves out the blocks with boxes, circle and zoom inset
+            clean = err.min(axis=0) < 150        # leaves out the blocks with boxes and circle
+            zx, zy, zw, zh = info["zoom_box"]    # and the fixed zoom box
+            clean[max(zy - 14, 0) // 8:(zy + zh - 10) // 8 + 1, max(zx - 14, 0) // 8:(zx + zw - 10) // 8 + 1] = False
             err = err[:, clean].mean(axis=1)
             best.append(near[int(np.argmin(err))])
             margin.append(np.partition(err, 1)[1] / max(err.min(), 1e-6))
@@ -101,6 +123,11 @@ def main():
             problems.append(f"video frame {k}: the panels show source frames {best}")
         elif best[0] != f:
             problems.append(f"video frame {k}: source frame {best[0]} is shown, expected {f}")
+        for t in range(3):
+            place, err, other = find_zoom(im[top:top + ph, t * 640:t * 640 + 640, 1], info["zoom_box"])
+            zooms.add(place)
+            if list(place) != info["zoom_box"] or err > 20 or other:
+                problems.append(f"video frame {k}, panel {t + 1}: zoom box at {place} (error {err:.0f}), others {other[:2]}")
         red = [is_red(im[84, t * 640 + 320]) and is_red(im[300, t * 640 + 5]) for t in range(3)]
         borders.append(red)
         hit = [paused and any(int(e["frame"]) == f and e["tracker"] == s for e in events) for s in SLUGS]
@@ -152,6 +179,7 @@ def main():
     print(f"{a.name}: {probe['nb_read_frames']} frames, {probe['duration']} s, {probe['codec_name']} {probe['width']}x{probe['height']}; "
           f"panels compared on {len(shown)} frames (next best source frame fits at least {weakest:.2f} times worse, "
           f"median difference between panels at most {apart:.0f} of 255); pauses at {[f for f, _ in seen]}; {changes} bar changes, {len(events)} events; "
+          f"zoom box {info['zoom_corner']}, places found in {len(shown) * 3} panels: {sorted(zooms)}; "
           + ("ALL OK" if not problems else f"{len(problems)} PROBLEMS"))
     for m in problems[:12]:
         print("  ", m)

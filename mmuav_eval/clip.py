@@ -14,6 +14,8 @@ from pathlib import Path
 import cv2
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
+from scipy.optimize import lsq_linear
+from scipy.sparse import diags, identity, vstack
 
 from .common import LABEL_STEP, WORK
 from .events import boxes_by_frame, label_file, main_trackers, match_sequence
@@ -23,6 +25,7 @@ from .tables import trackers
 
 W, H, FPS, TOTAL, PAUSE = 1920, 1080, 30, 450, 30
 TITLE, PANEL, CAPTION, BARS = 80, 512, 120, 270
+ZOOM, MARGIN, PULL = 3, 12, 1.0           # the margin keeps the zoom box clear of the red border
 BG, INK, DIM, RED = (18, 20, 24), (240, 240, 240), (150, 155, 165), (255, 70, 60)
 COLOURS = [(86, 180, 233), (240, 228, 66), (0, 190, 140), (204, 121, 167), (230, 159, 0),
            (150, 130, 255), (170, 220, 120), (255, 180, 190), (120, 220, 230), (200, 200, 200)]
@@ -64,27 +67,77 @@ class Clip:
                 i = self.res[t][0][gid].get(f)
                 if i is not None:
                     self.colour[t].setdefault(i, COLOURS[len(self.colour[t]) % len(COLOURS)])
-        self.view = self.crop_centres()
+        self.choice = self.choose_inset()
+        self.inset = self.choice["box"]
+        self.view = self.zoom_path()
 
-    def crop_centres(self):
-        """Centre of the zoom inset, the same for all panels. On labelled frames it is the label.
-        Between them it follows the box of a tracker that holds the drone, and without one the
-        position is interpolated. It only moves the zoom and is never used to judge anything."""
-        fs = [f for f in self.marks if any(b[0] == self.gid for b in self.gt.get(f, []))]
-        c = [next((b[1] + b[3] / 2, b[2] + b[4] / 2) for b in self.gt[f] if b[0] == self.gid) for f in fs]
+    def drone_boxes(self, frame):
+        """All trackers' boxes of the followed drone, and its label on a labelled frame."""
+        mark = frame - (frame - 1) % LABEL_STEP
+        out = [b[1:] for b in self.gt.get(frame, []) if b[0] == self.gid and (frame - 1) % LABEL_STEP == 0]
+        for t in self.tr:
+            ids = {self.res[t][0][self.gid].get(m) for m in (mark, mark + LABEL_STEP)} - {None}
+            out += [b[1:] for b in self.tracks[t].get(frame, []) if b[0] in ids]
+        return out
+
+    def positions(self):
+        """Centre and size of the drone on every frame; frames without any box are interpolated."""
+        fs, rows = [], []
+        for f in range(self.start, self.end + 1):
+            boxes = self.drone_boxes(f)
+            if boxes:
+                fs.append(f)
+                x, y, w, h = np.median(np.array(boxes), axis=0)
+                rows.append((x + w / 2, y + h / 2, w, h))
         r = np.arange(self.start, self.end + 1)
-        view = dict(zip(r.tolist(), zip(np.interp(r, fs, [x for x, _ in c]), np.interp(r, fs, [y for _, y in c]))))
-        for f in view:
-            if (f - 1) % LABEL_STEP == 0:
-                continue
-            mark = f - (f - 1) % LABEL_STEP
-            for t in self.tr:
-                ids = {self.res[t][0][self.gid].get(m) for m in (mark, mark + LABEL_STEP)} - {None}
-                box = next((b for b in self.tracks[t].get(f, []) if b[0] in ids), None)
-                if box:
-                    view[f] = (box[1] + box[3] / 2, box[2] + box[4] / 2)
-                    break
-        return view
+        return np.stack([np.interp(r, fs, col) for col in np.array(rows).T], axis=1)
+
+    def zoom_path(self):
+        """A smooth path for the picture inside the zoom box, the same for all panels.
+
+        It changes speed as little as possible while the whole drone and its ID number stay inside
+        the view, near the middle.
+        It only moves the view and is never used to judge anything."""
+        pos, path = self.positions(), []
+        n = len(pos)
+        second = diags([1.0, -2.0, 1.0], [0, 1, 2], shape=(n - 2, n))
+        for k, view in enumerate((self.inset[2] / ZOOM, self.inset[3] / ZOOM)):
+            room = view / 2 - pos[:, 2 + k] / 2
+            before, after = np.clip(room - 3, 1.0, None), np.clip(room - (15 if k else 3), 1.0, None)   # 15: the ID number above the box
+            middle = pos[:, k] + (after - before) / 2
+            # The view also stays inside the image, so it slows down before the edge instead of hitting it.
+            edge = (view / 2, read_image(self.images[0]).shape[1 - k] - view / 2)
+            low, high = np.clip(pos[:, k] - before, *edge), np.clip(pos[:, k] + after, *edge)
+            high = np.maximum(high, low + 1e-3)
+            pull = PULL
+            res = lsq_linear(vstack([second * 10, identity(n) * pull]).tocsr(), np.concatenate([np.zeros(n - 2), middle * pull]),
+                             bounds=(low, high), tol=1e-10, max_iter=500)
+            path.append(res.x)
+        return dict(zip(range(self.start, self.end + 1), zip(*(p.tolist() for p in path))))
+
+    def choose_inset(self):
+        """One fixed place for the zoom box: the corner that the drone, all trackers' boxes, their ID
+        numbers and the red circles enter least over the whole clip. If no corner is free, a smaller
+        box is tried. Equal corners: the first in the list."""
+        hh, ww = read_image(self.images[self.start - 1]).shape[:2]
+        circles = [dict(self.labels_at(e["frame"]))[self.gid] for e in self.events]
+        report = []
+        for w, h in ((192, 144), (160, 120), (128, 96)):
+            for corner, (x, y) in {"top right": (ww - w - MARGIN, MARGIN), "bottom right": (ww - w - MARGIN, hh - h - MARGIN),
+                                   "top left": (MARGIN, MARGIN), "bottom left": (MARGIN, hh - h - MARGIN)}.items():
+                inside = lambda bx, by, bw, bh, up=0: bx - 3 < x + w and bx + bw + 3 > x and by - 3 - up < y + h and by + bh + 3 > y
+                covered = [f for f in range(self.start, self.end + 1) if any(inside(*b, up=16) for b in self.drone_boxes(f))]
+                others = sum(any(inside(*b[1:], up=16) for t in self.tr for b in self.tracks[t].get(f, [])) for f in range(self.start, self.end + 1))
+                rings = sum(inside(cx - 26, cy - 26, 52, 52) for cx, cy in circles)
+                report.append({"corner": corner, "box": [x, y, w, h], "covered_frames": covered, "any_box_frames": others, "red_circles": rings})
+            best = min(report[-4:], key=lambda r: (len(r["covered_frames"]) + r["red_circles"], r["any_box_frames"]))
+            if not best["covered_frames"] and not best["red_circles"]:
+                break
+        self.inset_report = report
+        return best
+
+    def labels_at(self, frame):
+        return [(b[0], (b[1] + b[3] / 2, b[2] + b[4] / 2)) for b in self.gt[frame]]
 
     def panel(self, t, frame, base, event):
         scale = 2                                   # draw at double size for thin, clean lines
@@ -98,21 +151,21 @@ class Clip:
             col = self.colour[t].get(i, (160, 160, 160))
             d.rectangle([scale * x, scale * y, scale * (x + w), scale * (y + h)], outline=col, width=3)
             d.text((scale * x, scale * y - 32), str(i), fill=col, font=font(26, True), stroke_width=2, stroke_fill=(0, 0, 0))
-        cx, cy = self.view[frame]
         hh, ww = base.shape[:2]
         if event:
+            cx, cy = dict(self.labels_at(frame))[self.gid]
             d.ellipse([scale * (cx - 26), scale * (cy - 26), scale * (cx + 26), scale * (cy + 26)], outline=RED, width=5)
-        # zoom inset, the same region in all three panels
-        zw, zh = 64, 48
+        # zoom inset: a fixed box, the same place, size and region in all three panels
+        px, py, w3, h3 = self.inset
+        cx, cy = self.view[frame]
+        zw, zh = w3 / ZOOM, h3 / ZOOM
         x0, y0 = min(max(cx - zw / 2, 0), ww - zw), min(max(cy - zh / 2, 0), hh - zh)
-        z = im.crop([int(scale * x0), int(scale * y0), int(scale * (x0 + zw)), int(scale * (y0 + zh))]).resize((zw * 3, zh * 3), Image.LANCZOS)
+        z = im.resize((w3, h3), Image.BICUBIC, box=(scale * x0, scale * y0, scale * (x0 + zw), scale * (y0 + zh)))
         im = im.resize((ww, hh), Image.LANCZOS)
-        left, top = cx > ww / 2, cy > hh / 2        # the corner farthest from the drone
-        px, py = (8 if left else ww - zw * 3 - 8), (8 if top else hh - zh * 3 - 8)
         im.paste(z, (px, py))
         d = ImageDraw.Draw(im)
-        d.rectangle([px - 1, py - 1, px + zw * 3, py + zh * 3], outline=INK, width=1)
-        d.text((px + 4, py + zh * 3 - 18), "zoom 3x", fill=INK, font=font(14), stroke_width=1, stroke_fill=(0, 0, 0))
+        d.rectangle([px - 1, py - 1, px + w3, py + h3], outline=INK, width=1)
+        d.text((px + 4, py + h3 - 18), "zoom 3x", fill=INK, font=font(14), stroke_width=1, stroke_fill=(0, 0, 0))
         return im
 
     def bars(self, d, frame, top):
@@ -213,7 +266,8 @@ def main():
         w = csv.writer(f)
         w.writerow(["frame", "tracker", "event", "label_id", "old_id", "new_id", "x", "y", "w", "h"])
         w.writerows([[e["frame"], e["tracker"], e["event"], e["gt"], e["old"], e["new"], *e["box"]] for e in clip.events])
-    (folder / "clip.json").write_text(json.dumps({"camera": a.camera, "sequence": a.seq, "start": clip.start, "end": clip.end, "label_id": a.gt, "events": len(clip.events)}, indent=1))
+    (folder / "clip.json").write_text(json.dumps({"camera": a.camera, "sequence": a.seq, "start": clip.start, "end": clip.end, "label_id": a.gt, "events": len(clip.events),
+                                                  "zoom_corner": clip.choice["corner"], "zoom_box": clip.inset, "zoom_covered_frames": clip.choice["covered_frames"]}, indent=1))
     clip.draw(clip.end, False).crop((0, TITLE + PANEL + CAPTION, W, H)).save(folder / "bars.png")
     stops = sorted({e["frame"] for e in clip.events})
     for f in stops:
