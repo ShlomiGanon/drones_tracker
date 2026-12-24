@@ -67,11 +67,24 @@ class Clip:
         self.view = self.crop_centres()
 
     def crop_centres(self):
-        """Centre of the zoom inset: the label position, interpolated between labelled frames."""
+        """Centre of the zoom inset, the same for all panels. On labelled frames it is the label.
+        Between them it follows the box of a tracker that holds the drone, and without one the
+        position is interpolated. It only moves the zoom and is never used to judge anything."""
         fs = [f for f in self.marks if any(b[0] == self.gid for b in self.gt.get(f, []))]
         c = [next((b[1] + b[3] / 2, b[2] + b[4] / 2) for b in self.gt[f] if b[0] == self.gid) for f in fs]
         r = np.arange(self.start, self.end + 1)
-        return dict(zip(r.tolist(), zip(np.interp(r, fs, [x for x, _ in c]), np.interp(r, fs, [y for _, y in c]))))
+        view = dict(zip(r.tolist(), zip(np.interp(r, fs, [x for x, _ in c]), np.interp(r, fs, [y for _, y in c]))))
+        for f in view:
+            if (f - 1) % LABEL_STEP == 0:
+                continue
+            mark = f - (f - 1) % LABEL_STEP
+            for t in self.tr:
+                ids = {self.res[t][0][self.gid].get(m) for m in (mark, mark + LABEL_STEP)} - {None}
+                box = next((b for b in self.tracks[t].get(f, []) if b[0] in ids), None)
+                if box:
+                    view[f] = (box[1] + box[3] / 2, box[2] + box[4] / 2)
+                    break
+        return view
 
     def panel(self, t, frame, base, event):
         scale = 2                                   # draw at double size for thin, clean lines
