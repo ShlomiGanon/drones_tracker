@@ -1,0 +1,30 @@
+{
+ "run": "Association3_OFF",
+ "switched_off": "Association3",
+ "diagram": "MMA-SORT.png",
+ "also": "new tracks are confirmed by plain IoU only",
+ "meaning": "The stage uses no appearance and no motion: new tracks are confirmed by plain IoU only. It is not removed completely, because then no new track could ever be confirmed.",
+ "OFF in RGB": "yes",
+ "OFF in IR": "yes",
+ "shown_by": "checks/switches_both_cameras.txt",
+ "detections": "the saved detections of 20261224-1715_compare_121, not run again",
+ "tracks_and_logs": "D:\\mmuav_work\\ablation_work\\Association3_OFF\\tracker",
+ "git_commit": "56f68eca92702686fd8e17ee132df0b3b2a66c8c",
+ "command": ".venv/Scripts/python.exe -m mmuav_eval.ablation_six track --work D:/mmuav_work/ablation_work --run Association3_OFF",
+ "workers": 5,
+ "systems_on": [
+  "DET",
+  "OGAA",
+  "ADFM",
+  "KF",
+  "AREID",
+  "MREID",
+  "A1",
+  "A2",
+  "TB"
+ ],
+ "systems_off": [
+  "A3"
+ ],
+ "settings": "all other settings and thresholds as in the full model; the full list is in Motion_Re-ID_OFF/config.json under tracker.settings"
+}
