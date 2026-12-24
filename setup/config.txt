@@ -2,11 +2,13 @@
 # Each line is "name = value". Lines that start with # are notes and are skipped.
 
 # --- Where the model files (weights) are stored ---
-# The 5 model files are attached to a Release of this private GitHub project.
+# The 5 model files are attached to a Release of this GitHub project.
+# If that Release is not visible without a login, the files can come from the authors' own page.
 github_owner        = ShlomiGanon
 github_repo         = drones_tracker
 github_branch       = installed-version
 weights_release_tag = weights-v1
+weights_authors_url = https://drive.google.com/drive/folders/1MaQk8MA_63wHam6Bwr44NYHIg4pPl1qd
 
 # --- Python 3.10 (official installer from python.org, installed only if missing) ---
 python_url    = https://www.python.org/ftp/python/3.10.11/python-3.10.11-amd64.exe

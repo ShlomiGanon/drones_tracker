@@ -531,7 +531,8 @@ function Save-Token([string]$token) {
 }
 
 function Invoke-GitHub([string]$path, [string]$token) {
-    $h = @{ 'Authorization' = "Bearer $token"; 'Accept' = 'application/vnd.github+json'; 'X-GitHub-Api-Version' = '2022-11-28'; 'User-Agent' = 'drone-tracker-setup' }
+    $h = @{ 'Accept' = 'application/vnd.github+json'; 'X-GitHub-Api-Version' = '2022-11-28'; 'User-Agent' = 'drone-tracker-setup' }
+    if ($token) { $h['Authorization'] = "Bearer $token" }
     try {
         $r = Invoke-WebRequest -Uri ('https://api.github.com' + $path) -Headers $h -UseBasicParsing
         return @{ Status = [int]$r.StatusCode; Body = ($r.Content | ConvertFrom-Json) }
@@ -551,7 +552,7 @@ function Test-Token([string]$token) {
         0   { return @{ Ok = $false; Kind = 'net'; Why = "Could not reach GitHub.`n`nPlease check your internet connection." } }
         401 { return @{ Ok = $false; Kind = 'token'; Why = "GitHub did not accept this token.`n`nIt may be mistyped, cut off when copying, or expired.`nPlease make a new token (see 'Getting your GitHub token' in README.md) and paste it again." } }
         403 { return @{ Ok = $false; Kind = 'token'; Why = "GitHub refused the request.`n`nIf the project belongs to an organization, an owner may still need to approve your token.`nIt can also mean too many tries in a short time - wait a few minutes and try again." } }
-        404 { return @{ Ok = $false; Kind = 'token'; Why = "This token cannot see the private project '$o/$r'.`n`nPlease check that:`n  - under 'Repository access' you chose 'Only select repositories' and picked $r`n  - under 'Permissions' you gave 'Contents' the access 'Read-only'`n  - the project owner has given your GitHub account access to the project" } }
+        404 { return @{ Ok = $false; Kind = 'token'; Why = "This token cannot see the project '$o/$r'.`n`nPlease check that:`n  - under 'Repository access' you chose 'Only select repositories' and picked $r`n  - under 'Permissions' you gave 'Contents' the access 'Read-only'`n  - the project owner has given your GitHub account access to the project" } }
         default { return @{ Ok = $false; Kind = 'net'; Why = "GitHub answered with an unexpected error (code $($repoAns.Status)). Please try again in a few minutes." } }
     }
     $relAns = Invoke-GitHub "/repos/$o/$r/releases/tags/$t" $token
@@ -587,7 +588,7 @@ function Get-WorkingToken {
         }
     }
 
-    $intro = ("The model files for this project are stored in a PRIVATE GitHub project, so GitHub needs to know it is you.`n`n" +
+    $intro = ("The model files cannot be seen on GitHub without a login, so GitHub needs to know it is you.`n`n" +
         "For that you need a 'token' - a long password-like code that starts with github_pat_ .`n" +
         "The guide 'Getting your GitHub token' in README.md shows how to make one in about 2 minutes.`n`n" +
         "Paste your token below (right-click > Paste, or Ctrl+V), then click OK.")
@@ -618,6 +619,41 @@ function Get-WorkingToken {
     return $null
 }
 
+# Is the release with the model files visible without a login? Returns the release or $null.
+function Get-PublicRelease {
+    $a = Invoke-GitHub "/repos/$($Config['github_owner'])/$($Config['github_repo'])/releases/tags/$($Config['weights_release_tag'])" ''
+    if ($a.Status -eq 200) { return $a.Body }
+    return $null
+}
+
+# The user downloads the files from the authors' page and puts them anywhere inside repo\weights.
+# Every file is recognised by its size and fingerprint and moved to its place. Returns $true when all are correct.
+function Get-WeightsFromAuthors {
+    New-Item -ItemType Directory -Force -Path $Weights | Out-Null
+    Start-Process $Config['weights_authors_url']
+    Start-Process explorer.exe -ArgumentList ('"' + $Weights + '"')
+    while ($true) {
+        $missing = @(Get-WeightList | Where-Object { -not (Test-WeightFile $_) })
+        if ($missing.Count -eq 0) { return $true }
+        $names = ($missing | ForEach-Object { '  ' + ($_.Rel -replace '^weights/', '') + ('  ({0:N0} MB)' -f ($_.Size / 1MB)) }) -join "`n"
+        if (-not (Ask-OkCancel ("The authors' page was opened in your browser, and the folder for the files in another window:`n`n    $Weights`n`n" +
+            "Please download these files from the authors' page and put them into that folder:`n`n$names`n`n" +
+            "The sub-folders do not matter: every file is checked and put in the right place.`n`nClick OK when the files are there."))) { return $false }
+        Say '  Checking the files ...'
+        $found = @(Get-ChildItem -LiteralPath $Weights -Recurse -File)
+        foreach ($w in $missing) {
+            $hit = $found | Where-Object { $_.Length -eq $w.Size -and (Test-Path -LiteralPath $_.FullName) } |
+                Where-Object { (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash -eq $w.Sha256 } | Select-Object -First 1
+            if (-not $hit) { Say-Warn "not found or not correct: $($w.Rel)"; continue }
+            if ($hit.FullName -ne $w.Path) {
+                New-Item -ItemType Directory -Force -Path (Split-Path $w.Path -Parent) | Out-Null
+                Move-Item -LiteralPath $hit.FullName -Destination $w.Path -Force
+            }
+            Say-Good "$($w.Asset) is correct"
+        }
+    }
+}
+
 function Install-Weights {
     Say-Step 'Step 4 of 6: Model files (about 445 MB)'
     $all = Get-WeightList
@@ -626,10 +662,25 @@ function Install-Weights {
     if ($missing.Count -eq 0) { Say-Good 'all 5 model files are present and correct'; return }
     Say "  $($missing.Count) of 5 model files must be downloaded."
 
-    $access = Get-WorkingToken
+    Say '  Looking for the files on GitHub, without a login ...'
+    $access = $null
+    $public = Get-PublicRelease
+    if ($public) { Say-Good 'the files can be downloaded without a login'; $access = @{ Token = ''; Release = $public } }
+    else {
+        $how = Show-Message ("The $($missing.Count) missing model file(s) cannot be downloaded from GitHub without a login.`n`n" +
+            "Yes = Get the files from the authors' page`n" +
+            "No = I have a token (private repository)`n" +
+            "Cancel = stop here") 'Question' 'YesNoCancel'
+        Say ('  Choice: ' + $how)
+        if ($how -eq 'Yes') {
+            if (Get-WeightsFromAuthors) { Say-Good 'all model files are ready'; return }
+            Stop-Friendly "The model files are not complete, so the tracker cannot run yet.`n`nClick 'Check / Repair Setup' to continue later."
+        }
+        if ($how -eq 'No') { $access = Get-WorkingToken }
+    }
     if (-not $access) {
         Stop-Friendly ("The model files were not downloaded, so the tracker cannot run yet.`n`n" +
-            "When you have a working GitHub token, click 'Check / Repair Setup' to try again.`nSee 'Getting your GitHub token' in README.md.")
+            "Click 'Check / Repair Setup' to try again.`nSee 'Getting the model files' in README.md.")
     }
     $assets = @($access.Release.assets)
     $n = 0
@@ -644,7 +695,8 @@ function Install-Weights {
             Say ("  Downloading file {0} of {1}: {2} ({3:N0} MB)" -f $n, $missing.Count, $w.Asset, ($w.Size / 1MB))
             if (Test-Path -LiteralPath $part) { Remove-Item -LiteralPath $part -Force }
             # The token is handed to curl through its input, so it never shows up in the list of running programs.
-            $cfg = "header = `"Authorization: Bearer $($access.Token)`"`nheader = `"Accept: application/octet-stream`"`nheader = `"User-Agent: drone-tracker-setup`"`n"
+            $cfg = "header = `"Accept: application/octet-stream`"`nheader = `"User-Agent: drone-tracker-setup`"`n"
+            if ($access.Token) { $cfg = "header = `"Authorization: Bearer $($access.Token)`"`n" + $cfg }
             $url = "https://api.github.com/repos/$($Config['github_owner'])/$($Config['github_repo'])/releases/assets/$($asset.id)"
             $cfg | & $Curl -K - -L --fail --retry 3 --retry-delay 5 --progress-bar -o $part $url | Out-Host
             if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $part)) { Say-Warn "download problem (curl code $LASTEXITCODE)"; continue }
@@ -723,7 +775,7 @@ function Invoke-Setup([bool]$repair) {
             "  - Python 3.10 (if it is missing)`n" +
             "  - the AI libraries (PyTorch) and other packages`n" +
             "  - ffmpeg (a video tool), if it is missing`n" +
-            "  - the 5 model files from GitHub (a token is needed)`n`n" +
+            "  - the 5 model files, if they are missing`n`n" +
             "It takes about 15-30 minutes and downloads about 3-4 GB.`n" +
             "You need about 12 GB of free disk space.`n`n" +
             "You can watch the progress in the black window. Click OK to start.")
@@ -868,6 +920,122 @@ function Invoke-Claude {
     Start-Process -FilePath 'cmd.exe' -WorkingDirectory $Root -ArgumentList ('/k title Claude Code - Drone Tracker && "' + $claude + '"')
 }
 
+# ---- MM-UAV: MMA-SORT on picked folders or videos (the work is done by mmuav_eval\custom.py)
+
+# Asks for the input. Returns the lines of the input list, or $null.
+function Pick-MmuavInput {
+    $kind = Show-Message ("What do you want to run?`n`n" +
+        "Yes = a folder (one MM-UAV sequence, or a folder with several sequences)`n" +
+        "No = video files`n" +
+        "Cancel = go back") 'Question' 'YesNoCancel'
+    if ($kind -eq 'Yes') {
+        $dir = Pick-Folder 'Choose a sequence folder (with rgb_frame, ir_frame, event_frame) or a folder of such folders' $InputDir
+        if (-not $dir) { return $null }
+        return @("folder=$dir")
+    }
+    if ($kind -ne 'No') { return $null }
+    $rgb = Pick-File 'Step 1: choose the normal colour (RGB) video' $VideoFilter $InputDir
+    if (-not $rgb) { return $null }
+    $list = @("rgb=$rgb")
+    foreach ($c in @(@('ir', 'thermal (IR)', 'Step 2'), @('event', 'EVENT camera', 'Step 3'))) {
+        if (Ask-YesNo "Do you ALSO have the $($c[1]) video of the same flight?`n`nIt must have the same number of frames. Click No to skip it." $true) {
+            $f = Pick-File "$($c[2]): choose the $($c[1]) video of the same flight" $VideoFilter (Split-Path $rgb -Parent)
+            if ($f) { $list += "$($c[0])=$f" }
+        }
+    }
+    return $list
+}
+
+# One checkbox for each part of the tracker. Returns the codes that are on, or $null on Cancel.
+function Show-SystemsForm($systems) {
+    $f = New-Object System.Windows.Forms.Form
+    $f.Text = 'MM-UAV: choose the systems'
+    $f.StartPosition = 'CenterScreen'
+    $f.TopMost = $true
+    $f.FormBorderStyle = 'FixedDialog'
+    $f.MaximizeBox = $false
+    $f.MinimizeBox = $false
+    $f.Font = New-Object System.Drawing.Font('Segoe UI', 10)
+    $f.BackColor = [System.Drawing.Color]::White
+    $boxes = @()
+    $y = 16
+    foreach ($s in $systems) {
+        $b = New-Object System.Windows.Forms.CheckBox
+        $b.Text = $s.text
+        if ($s.locked) { $b.Text += '  (always on)' }
+        $b.Tag = $s.code
+        $b.Checked = $true
+        $b.Enabled = -not $s.locked
+        $b.SetBounds(20, $y, 640, 28)
+        $f.Controls.Add($b)
+        $boxes += $b
+        $y += 32
+    }
+    $y += 12
+    $all = New-Object System.Windows.Forms.Button
+    $all.Text = 'All on'
+    $all.SetBounds(20, $y, 110, 36)
+    $all.Add_Click({ foreach ($c in $this.FindForm().Controls) { if ($c -is [System.Windows.Forms.CheckBox]) { $c.Checked = $true } } })
+    $ok = New-Object System.Windows.Forms.Button
+    $ok.Text = 'OK'
+    $ok.DialogResult = [System.Windows.Forms.DialogResult]::OK
+    $ok.SetBounds(430, $y, 110, 36)
+    $cancel = New-Object System.Windows.Forms.Button
+    $cancel.Text = 'Cancel'
+    $cancel.DialogResult = [System.Windows.Forms.DialogResult]::Cancel
+    $cancel.SetBounds(550, $y, 110, 36)
+    $f.Controls.AddRange(@($all, $ok, $cancel))
+    $f.AcceptButton = $ok
+    $f.CancelButton = $cancel
+    $f.ClientSize = New-Object System.Drawing.Size(680, ($y + 52))
+    $f.Add_Shown({ $this.Activate() })
+    try {
+        if ($f.ShowDialog() -ne [System.Windows.Forms.DialogResult]::OK) { return $null }
+        return @($boxes | Where-Object { $_.Checked } | ForEach-Object { $_.Tag })
+    } finally { $f.Dispose() }
+}
+
+function Invoke-Mmuav([bool]$choose) {
+    if (-not (Test-Ready)) { return }
+    $base = @('-X', 'utf8', '-m', 'mmuav_eval.custom')
+    $extra = @()
+    Push-Location -LiteralPath $Root
+    $listFile = Join-Path $Root 'data\work\picked.txt'
+    try {
+        if ($choose) {
+            $json = Get-ProgramOutput $Py ($base + @('systems', '--json'))
+            if (-not $json) { Show-Error 'The list of systems could not be read. The details are in the black window.'; return }
+            $systems = $json | ConvertFrom-Json
+            $on = Show-SystemsForm $systems
+            if ($null -eq $on) { return }
+            $extra = @('--systems', ($on -join ','))
+        }
+        $list = Pick-MmuavInput
+        if (-not $list) { return }
+        New-Item -ItemType Directory -Force -Path (Split-Path $listFile -Parent) | Out-Null
+        [IO.File]::WriteAllLines($listFile, [string[]]$list, (New-Object System.Text.UTF8Encoding $false))
+        $rest = @('--input-list', $listFile) + $extra
+        Say '  Looking at the chosen files ...'
+        [void](Invoke-Logged $Py ($base + @('plan', '--json') + $rest))
+        $plan = $null
+        try { $plan = ($script:LastLines | Where-Object { $_.StartsWith('{') } | Select-Object -Last 1) | ConvertFrom-Json } catch { }
+        if (-not $plan) { Show-Error 'The chosen files could not be checked. The details are in the black window.'; return }
+        if (-not $plan.ok) { Show-Error $plan.text; return }
+        if (-not (Ask-OkCancel ($plan.text + "`n`nStart now?"))) { Say '  Cancelled.'; return }
+        Say-Step 'MM-UAV: running MMA-SORT'
+        $rc = Invoke-Logged $Py ($base + @('run') + $rest)
+        $where = ($script:LastLines | Where-Object { $_.StartsWith('RESULTS=') } | Select-Object -Last 1) -replace '^RESULTS=', ''
+        if (-not $where) { Show-Error "The run stopped with an error.`n`nThe details are in the black window and in the 'logs' folder."; return }
+        $scores = ($script:LastLines | Where-Object { $_ -match 'HOTA|NO SCORES|FAILED' } | Select-Object -First 12) -join "`n"
+        $head = 'Finished!'
+        if ($rc -ne 0) { $head = 'Finished, but some items failed.' }
+        if (Ask-YesNo "$head`n`n$scores`n`nThe results are in:`n$where`n`nOpen this folder now?") { Start-Process explorer.exe -ArgumentList ('"' + $where + '"') }
+    } finally {
+        Pop-Location
+        Remove-Item -LiteralPath $listFile -Force -ErrorAction SilentlyContinue
+    }
+}
+
 function Invoke-Repair {
     $ok = Invoke-Setup $true
     if (-not $ok) { Say '  The check did not finish.' }
@@ -882,7 +1050,7 @@ function Show-MainMenu {
     $f.MaximizeBox = $false
     $f.Font = New-Object System.Drawing.Font('Segoe UI', 11)
     $f.BackColor = [System.Drawing.Color]::White
-    $f.ClientSize = New-Object System.Drawing.Size(440, 520)
+    $f.ClientSize = New-Object System.Drawing.Size(440, 652)
     $f.Tag = 'exit'
 
     $title = New-Object System.Windows.Forms.Label
@@ -908,14 +1076,27 @@ function Show-MainMenu {
         @('score',   'Score Results (Optional)'),
         @('claude',  'Install / Open Claude Code'),
         @('repair',  'Check / Repair Setup'),
+        @('mmuav',   'MM-UAV: Run MMA-SORT'),
+        @('systems', 'MM-UAV: Run with Selected Systems'),
         @('exit',    'Exit')
     )
+    # On a low screen the buttons go into two columns.
+    $two = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea.Height -lt 700
+    if ($two) {
+        $f.ClientSize = New-Object System.Drawing.Size(780, 388)
+        $title.Width = 740
+        $status.Width = 740
+    }
     $y = 100
+    $n = 0
     foreach ($it in $items) {
         $b = New-Object System.Windows.Forms.Button
         $b.Text = $it[1]
         $b.Tag = $it[0]
-        $b.SetBounds(50, $y, 340, 52)
+        $x = 50
+        if ($two) { $x = 40 + 360 * [math]::Floor($n / 4); $y = 100 + 66 * ($n % 4) }
+        $n++
+        $b.SetBounds($x, $y, 340, 52)
         $b.Cursor = [System.Windows.Forms.Cursors]::Hand
         if ($it[0] -eq 'track') { $b.Font = New-Object System.Drawing.Font('Segoe UI', 12, [System.Drawing.FontStyle]::Bold) }
         $b.Add_Click({ $form = $this.FindForm(); $form.Tag = $this.Tag; $form.Close() })
@@ -961,6 +1142,8 @@ try {
                 'score'   { Invoke-Score }
                 'claude'  { Invoke-Claude }
                 'repair'  { Invoke-Repair }
+                'mmuav'   { Invoke-Mmuav $false }
+                'systems' { Invoke-Mmuav $true }
             }
         } catch {
             $m = $_.Exception.Message

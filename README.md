@@ -21,7 +21,7 @@ It can use:
 
 1. [What you need](#1-what-you-need)
 2. [Get the project](#2-get-the-project)
-3. [Getting your GitHub token](#3-getting-your-github-token)
+3. [Getting the model files](#3-getting-the-model-files)
 4. [First start: the one-time setup](#4-first-start-the-one-time-setup)
 5. [Using the main window](#5-using-the-main-window)
 6. [Your results](#6-your-results)
@@ -37,7 +37,7 @@ It can use:
 - **Windows 10 or 11, 64-bit.**
 - **An internet connection** for the first setup (it downloads about 3-4 GB).
 - **About 12 GB of free disk space.**
-- **A GitHub account with access to this private project**, and a GitHub *token* (section 3 shows how to make one).
+- **The 5 model files.** `START.bat` gets them for you, or helps you to get them (section 3).
 - **Recommended: an NVIDIA graphics card.** Without one, everything still works but tracking is very slow.
 
 You do **not** need to install Python or anything else yourself. `START.bat` does it for you.
@@ -73,16 +73,27 @@ If Git is installed, open a Command Prompt and run:
 git clone -b installed-version https://github.com/ShlomiGanon/drones_tracker.git C:\drone-tracker
 ```
 
-Because the project is private, Git may open a GitHub sign-in window the first time.
+While the project is private, Git may open a GitHub sign-in window the first time.
 
 ---
 
-## 3. Getting your GitHub token
+## 3. Getting the model files
 
-**Why is a token needed?** The 5 model files (the "brain" of the tracker, about 445 MB) are too big for normal
-Git, so they are stored as attachments of a *Release* in the private GitHub project. To download them,
-`START.bat` must prove to GitHub that you are allowed to see the project. A **token** is a long
-password-like code for exactly that. You make it once, paste it once, and you're done.
+The 5 model files (the "brain" of the tracker, about 445 MB) are too big for normal Git. `START.bat` looks for them
+in this order, and checks the size and fingerprint (SHA256) of every file:
+
+1. **Already in `repo\weights`?** Then nothing is downloaded.
+2. **Visible on GitHub without a login?** Then they are downloaded, and you do not need a token.
+3. **Otherwise a window asks you to choose:**
+   - **Yes - get the files from the authors' page.** Their Google Drive folder opens in your browser.
+     Download the files listed in the window and put them anywhere inside `repo\weights`. Click **OK**:
+     every correct file is moved to its place.
+   - **No - I have a token.** For people with access to the private project, as described below.
+
+### Getting your GitHub token
+
+Only needed for the last choice. A **token** is a long password-like code that proves to GitHub that you
+are allowed to see the project. You make it once, paste it once, and you're done.
 
 The token below can **only read** this one project. It cannot change anything.
 
@@ -152,7 +163,7 @@ the `GITHUB_TOKEN` or `GH_TOKEN` environment variable, or a signed-in GitHub CLI
    | 1. Python 3.10 | Looks for Python 3.10. If it is missing, downloads the official installer from python.org and installs it just for you. Then makes the project's own Python folder (`.venv`). | "May I download ... Python 3.10?" - click **Yes** |
    | 2. AI libraries | Finds your graphics card and installs the matching PyTorch and the other packages. **This is the longest step** (about 2.5 GB). | none |
    | 3. ffmpeg | Installs the video tool, unless it is already on your PC. | none |
-   | 4. Model files | Checks the 5 model files. Downloads the missing ones from GitHub with a progress bar, and checks each file's fingerprint (SHA256). | the **token** window (section 3) and **"Save token securely...?"** |
+   | 4. Model files | Checks the 5 model files. Downloads the missing ones with a progress bar, and checks each file's fingerprint (SHA256). | where to get the files (section 3); with a token also **"Save token securely...?"** |
    | 5. Evaluation Toolkit | Optional extra, only needed for scoring (section 5). | **"Download the optional Evaluation Toolkit now?"** - click **No** unless you need scoring |
    | 6. Final test | Loads the models and tracks a tiny made-up video to prove everything works. | none |
 
@@ -174,6 +185,8 @@ Every time you double-click `START.bat` (after the first setup), this window ope
 | **Score Results (Optional)** | Compares a result with the official answers of the MM-UAV test set (scores HOTA, MOTA and IDF1, from 0 to 1, higher is better). Only useful for videos *from that test set*. The first time, it offers to download the Evaluation Toolkit (about 130 MB). |
 | **Install / Open Claude Code** | Claude Code is an AI assistant that can explain this project and help with problems. The first time, it offers to install it with the official installer (you need a Claude account). After that, this button opens it in the project folder. |
 | **Check / Repair Setup** | Runs all the setup checks again and fixes what is missing or broken (for example a deleted model file, or a new graphics driver). |
+| **MM-UAV: Run MMA-SORT** | Runs MMA-SORT with all its parts on a sequence folder (with `rgb_frame`, `ir_frame` and `event_frame`), a folder of such folders, or video files. IR and Event can be missing. All cameras must have the same number of frames. Before the start you see what will run. |
+| **MM-UAV: Run with Selected Systems** | The same, but first you choose which parts of the tracker are on. |
 | **Exit** | Closes the program. |
 
 Clicking **Cancel** or the **X** on any window simply takes you back to the main window.
@@ -202,6 +215,11 @@ More details: [docs/README_RUN.md](docs/README_RUN.md).
 
 ---
 
+The two **MM-UAV** buttons make a folder named after the date, the time and the parts that were on, for example
+`20270105-1430_run_ALL`. It is made in `data\output`, or in the `outputs` folder next to the project if there is one.
+It contains the positions for every frame (`tracks_full`), the videos and `run.json`. Scores are only
+calculated for sequences of the MM-UAV test set, because only those have official answers.
+
 ## 7. Fixing common problems
 
 | What you see | What to do |
@@ -209,7 +227,7 @@ More details: [docs/README_RUN.md](docs/README_RUN.md).
 | "This project cannot run from its current folder" | Move the whole project folder to `C:\drone-tracker` (no spaces), then start `START.bat` again. |
 | "START.bat was opened from inside a ZIP file" | Right-click the ZIP > **Extract All...**, then use the extracted folder. |
 | "GitHub did not accept this token" | The token is wrong or expired. Make a new one (section 3) and paste it. |
-| "This token cannot see the private project" | When making the token, check: **Only select repositories** includes **drones_tracker**, and **Contents** is **Read-only**. Also check that the owner added you to the project. |
+| "This token cannot see the project" | When making the token, check: **Only select repositories** includes **drones_tracker**, and **Contents** is **Read-only**. Also check that the owner added you to the project. |
 | "GitHub refused the request" | If the project belongs to an organization, an owner must approve your token. Or wait a few minutes and try again. |
 | "the project has no release called 'weights-v1'" | The model files were not uploaded yet. Tell the project owner (section 8). |
 | "Could not reach GitHub" / "does not seem to be connected to the internet" | Check your internet connection (and any company proxy or firewall), then click **Check / Repair Setup**. |
@@ -276,6 +294,8 @@ repo/                the tracker: the authors' code (unchanged) + our Windows ad
 docs/                more detailed documents
 data/input/          put your videos here                       (not in Git)
 data/output/         results, one folder per run                (not in Git)
+
+mmuav_eval/          the comparison on MM-UAV and the two MM-UAV buttons
 
 Made by START.bat on your PC (never in Git):
 .venv/               the project's own Python

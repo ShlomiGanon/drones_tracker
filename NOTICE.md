@@ -22,7 +22,8 @@ commit `a468fb66db9e67c00357e1bd3f169745c389bab7` (Apache License 2.0).
 ## The model files (weights)
 
 The 5 model files were published by the same authors (Google Drive folder linked from their GitHub page).
-For this project they are attached to a private GitHub Release so they can be downloaded automatically.
+For this project they are attached to a GitHub Release. If it is not visible without a login, `START.bat` opens the
+authors' page instead.
 
 ## Our own additions
 
