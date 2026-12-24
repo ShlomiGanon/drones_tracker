@@ -57,7 +57,7 @@ def _worker(kind, slug, entry, out, jobs, events):
                 if kind == "detect":
                     info = tool.run(name, out, frames)
                 else:
-                    det = load_detections(detection_file(out, name, camera))
+                    det = load_detections(detection_file(Path((entry or {}).get("detections_from") or out), name, camera))
                     r = tool.run_sequence(load_sequence(name), det, camera, track_file(out, slug, camera, name), frames)
                     info = {"frames": r.frames, "seconds": r.seconds, "rows": r.rows}
                     keep_labelled(out, slug, camera, name)
