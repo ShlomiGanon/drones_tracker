@@ -210,7 +210,7 @@ def main():
         return
     video = folder / f"{a.name}.mp4"
     p = subprocess.Popen([ffmpeg(), "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{W}x{H}", "-r", str(FPS),
-                          "-i", "-", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "17", "-preset", "medium", "-movflags", "+faststart", str(video)],
+                          "-i", "-", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "4", "-preset", "medium", "-bf", "0", "-movflags", "+faststart", str(video)],
                          stdin=subprocess.PIPE)
     cached = None
     for key in order:
