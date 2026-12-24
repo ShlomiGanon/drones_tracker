@@ -1,0 +1,111 @@
+[
+  {
+    "status": "READY",
+    "role": "main",
+    "slug": "botsort",
+    "display_name": "BoT-SORT (on MMA-SORT's detections)",
+    "short_name": "BoT-SORT",
+    "kind": "tracker_on_detections",
+    "adapter": "mmuav_eval.adapters.botsort:BotSortAdapter",
+    "source": "repo/tracker/bot_sort.py, repo/tracker/bot_sort2.py (as in a383f15)",
+    "licence": "MIT",
+    "weights": {
+      "pretrained/multi_uav-rgb.t7": "175736d7546e1739a71e55ab0c218529d40d1837fac221ab50db33cd7c13ce61",
+      "pretrained/multi_uav-ir.t7": "13b64ac1c4469cbd1e4fa1d052d6b7689891de7ce74da07cf09ce8b1f4c09614"
+    },
+    "crops": "box",
+    "settings": {
+      "track_high_thresh": 0.1,
+      "track_low_thresh": 0.1,
+      "new_track_thresh": 0.7,
+      "track_buffer": 240,
+      "match_thresh": 0.8,
+      "proximity_thresh": 0.9,
+      "appearance_thresh": 0.2,
+      "with_reid": true,
+      "cmc_method": "none"
+    },
+    "on_empty_frame": "skip",
+    "tested_on": "sequence 0793, both cameras, 24 Dec 2026",
+    "note": "Crops are taken from the box itself. The shipped get_crops() reads box corners as centre and size."
+  },
+  {
+    "status": "READY",
+    "role": "main",
+    "slug": "ocsort",
+    "display_name": "OC-SORT (on MMA-SORT's detections)",
+    "short_name": "OC-SORT",
+    "kind": "tracker_on_detections",
+    "adapter": "mmuav_eval.adapters.ocsort:OcSortAdapter",
+    "source": "https://github.com/noahcao/OC_SORT @ 8462e7e729a93ccd3bd995c0a79a890336cb3a0b",
+    "licence": "MIT",
+    "weights": {},
+    "settings": {
+      "det_thresh": 0.6,
+      "max_age": 30,
+      "min_hits": 3,
+      "iou_threshold": 0.3,
+      "delta_t": 3,
+      "asso_func": "iou",
+      "inertia": 0.2,
+      "use_byte": false
+    },
+    "on_empty_frame": "update_with_empty",
+    "tested_on": "sequence 0793, both cameras, 24 Dec 2026"
+  },
+  {
+    "status": "READY",
+    "role": "sensitivity",
+    "slug": "botsort_shipped",
+    "display_name": "BoT-SORT as shipped, wrong crops (on MMA-SORT's detections)",
+    "short_name": "BoT-SORT as shipped",
+    "kind": "tracker_on_detections",
+    "adapter": "mmuav_eval.adapters.botsort:BotSortAdapter",
+    "source": "repo/tracker/bot_sort.py, repo/tracker/bot_sort2.py (as in a383f15)",
+    "licence": "MIT",
+    "weights": {
+      "pretrained/multi_uav-rgb.t7": "175736d7546e1739a71e55ab0c218529d40d1837fac221ab50db33cd7c13ce61",
+      "pretrained/multi_uav-ir.t7": "13b64ac1c4469cbd1e4fa1d052d6b7689891de7ce74da07cf09ce8b1f4c09614"
+    },
+    "crops": "as_shipped",
+    "settings": {
+      "track_high_thresh": 0.1,
+      "track_low_thresh": 0.1,
+      "new_track_thresh": 0.7,
+      "track_buffer": 240,
+      "match_thresh": 0.8,
+      "proximity_thresh": 0.9,
+      "appearance_thresh": 0.2,
+      "with_reid": true,
+      "cmc_method": "none"
+    },
+    "on_empty_frame": "skip",
+    "tested_on": "sequence 0793, both cameras, 24 Dec 2026",
+    "note": "Extra row: the shipped get_crops() unchanged."
+  },
+  {
+    "status": "READY",
+    "role": "sensitivity",
+    "slug": "ocsort_030",
+    "display_name": "OC-SORT, det_thresh 0.3 (on MMA-SORT's detections)",
+    "short_name": "OC-SORT 0.3",
+    "kind": "tracker_on_detections",
+    "adapter": "mmuav_eval.adapters.ocsort:OcSortAdapter",
+    "source": "https://github.com/noahcao/OC_SORT @ 8462e7e729a93ccd3bd995c0a79a890336cb3a0b",
+    "licence": "MIT",
+    "weights": {},
+    "settings": {
+      "det_thresh": 0.3,
+      "max_age": 30,
+      "min_hits": 3,
+      "iou_threshold": 0.3,
+      "delta_t": 3,
+      "asso_func": "iou",
+      "inertia": 0.2,
+      "use_byte": false
+    },
+    "on_empty_frame": "update_with_empty",
+    "tested_on": "same code as ocsort",
+    "note": "Extra row: the detector's own threshold instead of OC-SORT's default 0.6."
+  }
+]
