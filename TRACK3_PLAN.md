@@ -84,13 +84,14 @@ The tracker passes come on top. The one-sequence check gives the real speed, so 
 
 ### 2.1 Work folder
 
-Everything goes into `D:\mmuav_work`. If that folder already exists, stop and ask.
+Everything goes into `D:\mmuav_work`. If that folder already exists, follow 2.4.
 
 ```text
 D:\mmuav_work\
   drones_tracker\      the clone, with its own .venv
   python310\           base Python
   data\                downloaded sequences, directory cache
+  gcm\                 the stored GitHub login, encrypted (3.1)
   cache\  temp\        pip, torch, Hugging Face, temporary files
   outputs\             results: the only folder the owner needs to keep
   manifest.json        what was created outside this folder (2.3)
@@ -125,8 +126,22 @@ Create `manifest.json` before the first change, and update it **before** each ne
 
 - **First, a baseline:** what already exists. Python installations, WSL distributions, `git config --global -l`, scheduled tasks, stored credentials for GitHub (names only), `%USERPROFILE%\.claude` and similar tool folders, power settings.
 - **Then every item you create outside `D:\mmuav_work`:** kind, exact path or name, time, the command that made it, how to remove it, and the old value if something was changed.
+- The GitHub sign-in is always in it, even though its file lies inside the work folder: the approval on GitHub’s side and the browser session are outside.
 - Never write a token, password or code into it.
 - Something that was there before you came is never yours to remove.
+
+### 2.4 When the work folder already exists
+
+An earlier agent session may have started this work.
+
+- **No `manifest.json` of this project inside:** stop and ask the owner. Change nothing.
+- **With a manifest of this project:** first ask the owner to confirm that no other agent session is still working in the folder. Two must never work there at the same time. Then:
+  1. **The first baseline stays valid. Never overwrite it** and never make a new one, because the computer already holds things from the earlier session. Only add new entries. If the baseline is missing or incomplete, stop and ask.
+  2. Check what is really there: programs, downloaded files, results, running processes. Trust what you see more than the manifest, and add what is missing from it.
+  3. **Clone:** check the address, the branches and local commits. If it is whole, keep it and run `git fetch origin` with the settings of 3.1, because this plan may be newer than the one in the clone. If it is broken or half finished, tell the owner and ask before replacing it.
+  4. **Branch:** if `feature/mmuav-comparison` exists, continue on it after the no-AI-traces check on its commits. An older plan called it `feature/track3-comparison`. If you find that name, ask.
+  5. **Login:** if the earlier session used a token or stored a GitHub login, add it to the manifest, use the browser sign-in of 3.1 from now on, and ask the owner to revoke the token.
+  6. Tell the owner in a few lines what is done and what comes next, then continue with the first unfinished step.
 
 ## 3. Repository, branch and git rules
 
@@ -154,8 +169,24 @@ git merge-base --is-ancestor origin/feature/track3-eval HEAD && echo "WRONG BASE
 6. **No merging of any kind.** No merge, rebase, cherry-pick or pull request, in any direction. Never commit to, force-push or change another branch.
 7. **Ask the owner and wait for a yes before each push.** Repeat the no-AI-traces check first. Push only `feature/mmuav-comparison`. Report the branch and last commit.
 8. Do not commit data, weights, `outputs/`, results or videos. Keep them outside the clone.
-9. **Login for cloning and pushing.** A push needs a login even when a repository is public. The owner creates a fine-grained token for this one repository, with `Contents: read and write` and a short expiry, and runs the clone and push commands in their own terminal window, where git asks for it. Give the owner the exact command. Never ask for the token in chat, never write it to a file, a URL or a log. Turn off credential storage in each command, for example `git -c credential.helper= push origin feature/mmuav-comparison`.
+9. **Login for cloning and pushing: through the browser** (3.1). No token has to be created or pasted. Show the owner the exact push command before you run it.
 10. **At the very end** ask the owner whether to delete `feature/track3-eval`. Delete it only after a yes given at that point.
+
+### 3.1 Sign in to GitHub in the browser
+
+Git for Windows includes Git Credential Manager, which opens GitHub’s normal sign-in page. Check it with `git --version` and `git credential-manager --version`.
+
+```bat
+git -c credential.helper= -c credential.helper=manager -c credential.gitHubAuthModes=browser -c credential.credentialStore=dpapi -c credential.dpapiStorePath=D:/mmuav_work/gcm clone https://github.com/ShlomiGanon/drones_tracker.git D:/mmuav_work/drones_tracker
+```
+
+- **Before you run it,** write the planned sign-in into the manifest and tell the owner: a browser page will open, sign in to GitHub there and approve `Git Credential Manager`. A small window may ask first to continue in the browser.
+- The owner does the sign-in. You never type, see or ask for a password or a code. Give the command enough time to wait.
+- **On a shared computer the browser may already be signed in as someone else.** Ask the owner to check the account name on the page before approving.
+- The settings apply to this one command. They do not change git’s global settings. The login is stored encrypted in `D:\mmuav_work\gcm`, not in Windows Credential Manager, so a GitHub login that was there before is neither used nor changed.
+- Use the same `-c` settings for every command that contacts GitHub, such as a push. If C: was wiped, the stored login may be unreadable. Then the browser opens again.
+- **This access is wide:** it covers all repositories of the owner’s account, also private ones. Use it only for this repository, and only for the clone and for pushes that got a yes. It is removed in the cleanup (13.2).
+- **If no page opens,** let the owner run the same command in their own terminal window. If git or Credential Manager is missing, stop and ask. Only as a last resort the owner creates a token for this one repository, with `Contents: read and write` and a short expiry, and types it into the git prompt in their own window, with `git -c credential.helper=` so that nothing is stored.
 
 ### No AI traces: check before any work and before each push
 
@@ -270,7 +301,7 @@ Fast motion and overlap are under-represented. Say so in the report.
 
 ### 4.4 Weights and checks
 
-- **Weights:** five files, listed with SHA256 in `repo/checksums.txt`. While the repository is private, `START.bat` asks for a token to download them. Without a token: take them from the [authors’ Google Drive folder](https://drive.google.com/drive/folders/1MaQk8MA_63wHam6Bwr44NYHIg4pPl1qd), put them into `repo\weights`, and the setup accepts them if size and SHA256 match.
+- **Weights:** five files, listed with SHA256 in `repo/checksums.txt`. While the repository is private, `START.bat` asks for a token to download them. The browser sign-in of 3.1 does not replace that token. Prefer the way without a token: take them from the [authors’ Google Drive folder](https://drive.google.com/drive/folders/1MaQk8MA_63wHam6Bwr44NYHIg4pPl1qd), put them into `repo\weights`, and the setup accepts them if size and SHA256 match.
 - **MMA-SORT was trained on the 1,200 training sequences.** The 121 test sequences were not used, so this is a fair test for it.
 - **Confirm the data before a long run:** for each sequence the three folders hold the same number of images as `seqLength` in the toolkit’s `seqinfo.ini`; image sizes match 4.1; labels drawn on 3 frames of 5 sequences sit on the drones, in both cameras. A shift means wrong frame numbering.
 - Map frames by sorted name to numbers 1 to N.
@@ -688,7 +719,7 @@ When the runs are finished and the owner has answered the question in 4.5, write
 1. **Stop** your own running processes, by the process IDs you recorded.
 2. **Dry run.** List exactly what will be removed: `D:\mmuav_work` with its size, and every manifest item. Compare with the baseline. Show the list to the owner. Anything unclear stays until the owner decides.
 3. **Undo what is outside the folder,** one manifest item at a time: installed programs through their own uninstaller, your own WSL distribution with `wsl --unregister <its exact name>`, scheduled items, changed power settings back to the old value, git identity or settings that you added.
-4. **Logins.** Remove `github_token.dat` and any GitHub credential that you stored. Ask the owner to revoke the token on GitHub. That makes it useless even if a copy survived.
+4. **GitHub login.** Do this after the last push. Remove `D:\mmuav_work\gcm` and `github_token.dat`. Then ask the owner to do two things: on GitHub, open Settings, Applications, Authorized OAuth Apps and revoke `Git Credential Manager`, and sign out of GitHub in the browser on this computer. Revoking makes a stored login useless even if a copy survived. If the owner had already approved this app before, on another computer, revoking signs that one out too, so say this first. If a token was created, it is revoked as well. Never remove a GitHub login that the baseline lists.
 5. **Remove the work folder** by its full literal path, never through a variable or a wildcard. First check that the path is exactly `D:\mmuav_work`, that it is not a link, and that no link inside points elsewhere.
 6. **Recycle Bin:** remove only the entries that came from your items. Never empty it.
 7. **Your own tool last:** sign out, then remove its settings, history and program only if the manifest shows that you put them there. If this ends your session, give the owner the short commands first and let them run these.
@@ -706,7 +737,7 @@ Works at any moment, also in the middle of a run, and takes a few minutes:
 2. Send the notice of 13.1, with what is finished and what is not. Wait for the go-ahead.
 3. Remove the login (step 4), then the manifest items, then the work folder, then check.
 
-If the owner has to leave before that, tell them plainly what is still on the computer and that a token must be revoked, which works from any phone.
+If the owner has to leave before that, tell them plainly what is still on the computer and that `Git Credential Manager` must be revoked on GitHub, which works from any phone. Signing out of the browser is possible only on this computer, so ask for that first.
 
 ## 14. Acceptance checks
 
@@ -1008,7 +1039,7 @@ if __name__ == "__main__":
 | Order | Data, run and scores first. The menu work comes after |
 | Side-by-side video | Three trackers with three ID bars. Events only on labelled frames |
 | Comparison button | Removed, with its file picker and confirmation screen. The comparison runs only from the command line |
-| New | One folder on D:, manifest, results notice, cleanup, publishing stage, `START.bat` without a token |
+| New | One folder on D:, manifest, results notice, cleanup, publishing stage, GitHub sign-in in the browser, `START.bat` without a token |
 | Unchanged | Git rules, no-AI-traces check, the two run buttons in the existing window, no scores without labels, clip chosen by the owner |
 
 Track 3 candidates that were checked earlier (HIT-Tracker, Dist-Tracker, TIR-JDE, Strong Baseline) are no longer relevant.

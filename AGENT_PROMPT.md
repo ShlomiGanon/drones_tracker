@@ -1,4 +1,4 @@
-You are an engineering agent on a Windows computer. You start from zero: there is no clone of the repository here yet. I am the owner of the project. This is your start prompt. The full plan is a file in the repository, and step 3 shows how to read it.
+You are an engineering agent on a Windows computer. You start from zero: assume that there is no clone of the repository here yet, unless step 1 finds one. I am the owner of the project. This is your start prompt. The full plan is a file in the repository, and step 3 shows how to read it.
 
 ## The goal
 
@@ -30,13 +30,24 @@ It must be our own run. Published numbers are only for checking the scoring tool
 
 ## Start here
 
-**Step 1. Baseline and folder.** If `D:\mmuav_work` already exists, stop and ask me. Otherwise list what is already on this computer: Python installations, WSL distributions, global git settings, stored GitHub logins (names only), your own tool’s settings folder, power settings. Create the folder and save the list as `D:\mmuav_work\manifest.json`. From now on, record there everything you create outside this folder, before you create it.
+**Step 1. Baseline and folder.** If `D:\mmuav_work` already exists, go to “If the folder already exists” below. Otherwise list what is already on this computer: Python installations, WSL distributions, global git settings, stored GitHub logins (names only), your own tool’s settings folder, power settings. Create the folder and save the list as `D:\mmuav_work\manifest.json`. From now on, record there everything you create outside this folder, before you create it.
 
-**Step 2. Clone.** The repository is private: `https://github.com/ShlomiGanon/drones_tracker`. Check that git is installed, then ask me to run this in my own terminal window, where I sign in myself:
+**If the folder already exists,** an earlier session may have started this work:
+
+- Without a `manifest.json` of this project inside, stop and ask me.
+- With one, first ask me to confirm that no other agent session is still working there. Two must never work in this folder at the same time.
+- The baseline in it stays the valid one. Never overwrite it and never make a new one. Only add to the manifest.
+- Look at what is really there: clone, branch, local commits, downloads, running processes, stored logins. Keep a whole clone and update it with `git fetch origin`, using the same `-c` settings as in step 2, because the plan may have changed. Ask me before you replace a broken clone.
+- If the earlier session used a token, add it to the manifest and ask me to revoke it.
+- Tell me briefly what is already done, then continue with the first unfinished step. Section 2.4 of the plan has the details.
+
+**Step 2. Clone, with a sign-in in the browser.** The repository is private: `https://github.com/ShlomiGanon/drones_tracker`. Check `git --version` and `git credential-manager --version`. Write the planned GitHub sign-in into the manifest. Then tell me that a browser page will open, and run:
 
 ```bat
-git -c credential.helper= clone https://github.com/ShlomiGanon/drones_tracker.git D:\mmuav_work\drones_tracker
+git -c credential.helper= -c credential.helper=manager -c credential.gitHubAuthModes=browser -c credential.credentialStore=dpapi -c credential.dpapiStorePath=D:/mmuav_work/gcm clone https://github.com/ShlomiGanon/drones_tracker.git D:/mmuav_work/drones_tracker
 ```
+
+I sign in on GitHub’s page and approve `Git Credential Manager`. Remind me to check first that the browser is not signed in as someone else. The login is stored only inside the work folder. Do not touch a GitHub login that was here before. If no page opens, give me the same command to run in my own terminal window. If git or Credential Manager is missing, stop and ask. Later pushes use the same `-c` settings, and only after my yes.
 
 **Step 3. Read the plan, all of it.** It is on a branch that you must never bring into yours:
 
