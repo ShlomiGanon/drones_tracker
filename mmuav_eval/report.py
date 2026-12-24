@@ -98,7 +98,7 @@ def main():
            "Fast motion (2 of 14) and object overlap (1 of 7) are under-represented."),
            "4. **Information.** MMA-SORT also uses the Event camera. The competitors see one camera each for tracking, although their boxes come from the two-camera detector.",
            f"5. **Labels** exist every 20 frames. Only frames 1, 21, 41, ... are scored, as the authors do. The few labels on other frames ({off_grid():.1f}%) count as misses for every tracker alike.",
-           "6. **Not the paper's table.** Our competitors are not the paper's BoT-SORT and OC-SORT entries, because they get better boxes. MOTIP, the strongest "
+           "6. **Not the paper's table.** Our competitors are not the paper's BoT-SORT and OC-SORT entries, because they get the boxes of MMA-SORT's detector, and their settings in the paper may differ from ours. Our scores for them can be higher or lower than the published ones. MOTIP, the strongest "
            "competitor in the paper, could not be run because no weights for this dataset were found.", "",
            "## Checks", ""]
     known = KNOWN["MMA-SORT (DefConv)"]
