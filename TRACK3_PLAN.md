@@ -54,19 +54,20 @@ Each is marked **DEFAULT, owner may change** where it is used. Use the default w
 
 | Step | Work | Label |
 | --- | --- | --- |
-| 1 | No-AI-traces check, then the new working branch from installed-version (2) | START NOW |
-| 2 | Package skeleton, competitor config, adapters, synthetic fixtures (3, 4) | START NOW |
-| 3 | Validator, evaluator, output folders (6, 7) | START NOW |
-| 4 | CLI, input picker, systems list, confirmation screen, three buttons in the START.bat window (8) | START NOW |
-| 5 | Videos, events, timeline, comparison, all on the stub (7, 9) | START NOW |
-| 6 | MMA-SORT runner and system toggles, first with the repo’s mock detector (5) | START NOW |
-| 7 | Equality test against the original loop (5.4) | START NOW, once the 5 weight files are in `repo/weights` |
-| 8 | Real ground truth, split, first-frame files (6) | NEEDS DATA |
-| 9 | Detector path test, speed, MMA-SORT run, metrics, videos (5) | NEEDS DATA |
-| 10 | Fill the config, smoke test, full competitor run (3) | NEEDS COMPETITOR |
-| 11 | Real comparison, clip shortlist, side-by-side video, report (9, 10) | NEEDS COMPETITOR |
+| 1 | No-AI-traces check, then the new working branch from `installed-version` (2) | START NOW |
+| 2 | **Get the data:** download Track 3 with labels and verify it (6.1) | START NOW, in parallel with steps 3 to 8 |
+| 3 | Package skeleton, competitor config, adapters, synthetic fixtures (3, 4) | START NOW |
+| 4 | Validator, evaluator, output folders (6, 7) | START NOW |
+| 5 | CLI, input picker, systems list, confirmation screen, three buttons in the `START.bat` window (8) | START NOW |
+| 6 | Videos, events, timeline, comparison, all on the stub (7, 9) | START NOW |
+| 7 | MMA-SORT runner and system toggles, first with the repo’s mock detector (5) | START NOW |
+| 8 | Equality test against the original loop (5.4) | START NOW, once the 5 weight files are in `repo/weights` |
+| 9 | Real ground truth, split, first-frame files (6.2) | NEEDS DATA (step 2) |
+| 10 | Detector path test, speed, MMA-SORT run, metrics, videos (5) | NEEDS DATA (step 2) |
+| 11 | Fill the config, smoke test, full competitor run (3) | NEEDS COMPETITOR |
+| 12 | Real comparison, clip shortlist, side-by-side video, report (9, 10) | NEEDS COMPETITOR |
 
-Collect the data in parallel with steps 1 to 7, but do not wait for it.
+Start step 2 on the first day. Every real score waits for it, but the building does not.
 
 ## 2. Repository, branch and git rules · START NOW
 
@@ -329,12 +330,48 @@ Prove that the copy did not change the tracker. On one clip, a synthetic one is 
 | Leaderboard, for context only: 0.8499 / 0.8132 / 0.8111, Strong Baseline 0.7609 (rank 5), official baseline 0.3747 | Checked in arXiv 2503.17237 |
 | Dist-Tracker claims first place with 81.32%, which equals the second score above | The conflict is real. Report both numbers |
 
-### 6.1 Getting the data · NEEDS DATA
+### 6.1 Getting the data · START NOW, step 2
 
-1. **Main source:** the official Track 3 training set, 200 labelled sequences. Look on `https://anti-uav.github.io/dataset`, in `https://github.com/ZhaoJ9014/Anti-UAV`, and in the “Officially Released” data section of the README at `https://github.com/wish44165/YOLOv12-BoT-SORT-ReID`, which links Google Drive and Baidu folders. Record URL, date and size. The Drive contents were not checked.
-2. **Fallback:** Zenodo `10.5281/zenodo.15853476` has **full labels for only 102** re-split sequences (3.8 GB). Zenodo `10.5281/zenodo.16299533` has the other 98 with **first-frame labels only**, so it cannot be scored; `10.5281/zenodo.16601508` only corrects one of those. If you use the fallback, evaluate within the 102 and say so.
-3. Names differ between sources (`MultiUAV-XXX` or names like `B_00`). Do not hard-code a prefix. Map frames by sorted image order, not by file name, because numbering may start at 0 or 1.
-4. Check free disk space first.
+Links and sizes were read on 24 Dec 2026 from the pages themselves, unless the table says otherwise.
+
+| Order | Source | What it holds | Access |
+| --- | --- | --- | --- |
+| 1 | Official Track 3 training set: [Google Drive](https://drive.google.com/drive/folders/1JvGdAJjGzjOIGMG82Qiz5YJKzjy8VOd-?usp=drive_link) | One file, `MultiUAV_Train.zip`, **702.3 MB**: the 200 labelled training sequences | Opened without a sign-in. The download was not tried |
+| 2 | The same set: [Baidu](https://pan.baidu.com/s/19iVwI1MW9OdXyPIc0xBSjQ?from=init&pwd=CVPR) | Not opened | Not checked. Baidu usually asks for an account |
+| 3 | Fallback: [Zenodo 15853476](https://doi.org/10.5281/zenodo.15853476) | `Train.zip`, 3.8 GB: **102** sequences with full labels, 77,293 frames, as videos and JPG images | Open, CC BY 4.0 |
+
+**These do not give scores by themselves:**
+
+- [Zenodo 16299533](https://doi.org/10.5281/zenodo.16299533), `Test.zip`, 3.8 GB: the other 98 sequences with **first-frame labels only**. Its corrected `BB2P_02` sequence is [Zenodo 16601508](https://doi.org/10.5281/zenodo.16601508), 87.6 MB. Useful for trying videos without scores.
+- Official Track 3 test set, 100 sequences: [Google Drive](https://drive.google.com/drive/folders/1cfF00w_3ewUMELSSnmaYOKLTZoIWlxbF?usp=sharing) or [Baidu](https://pan.baidu.com/s/1rhB24tksTw1JW6ZltOSvOg?pwd=CVPR). Its public labels cover the first frame only. The contents were not opened.
+
+The official links come from the [official dataset record](https://doi.org/10.5281/zenodo.15103888). The files on that record are restricted, but its Drive and Baidu links are public.
+
+**Steps**
+
+1. Check free disk space on a kept drive. The archive is small, but it probably holds videos: allow roughly 10 GB for decoded JPG images of all 200 sequences. This is an estimate from the size of the Zenodo sets. PNG needs much more.
+2. Download source 1 and record the URL, date, size and SHA256. The archive has no published checksum. For Zenodo files, compare MD5: `Train.zip` is `d888235326ea6c939bbdb65258b8b407`, and `Test.zip` is `150cd74c6c30d97c26ef1f0582dd0822`.
+3. Unpack into its own folder outside Git and list what is inside. Another project reads this archive as `TrainVideos/` and `TrainLabels/`. Confirm that layout instead of assuming it.
+4. If it holds videos, extract **every** frame once, with no frame-rate conversion (`ffmpeg -fps_mode passthrough`).
+
+**Confirm that it is the right data before using it**
+
+- 200 sequences, each with one label file.
+- 151,831 frames in total, and about 3.1 million boxes.
+- Images are thermal, 640×512.
+- Labels continue through the whole sequence, not only frame 1. Compare the last labelled frame with the number of images, and list frames without labels. A frame with no UAV may correctly have none, so check a few of these by eye.
+- Overlay the labels on 3 frames from each of 5 sequences, including the last frame. A shift there means that the frame numbering is wrong.
+
+Report any difference to the owner. Do not drop sequences silently.
+
+**If a link fails**
+
+- **Drive says the quota is exceeded:** wait and retry, or ask the owner to download it in a browser signed in to their own account. Do not ask for their password.
+- **Dead link or a sign-in is required:** tell the owner and use source 3. Do not search for unofficial copies.
+- **Fallback used:** the full list is then 102 sequences, not 200. Pick the 40 from these 102 and say so in the report. Never score the 98 sequences that have only first-frame labels.
+- **Never mix sources:** Zenodo renamed the same videos (`B_00` instead of `MultiUAV-XXX`), so one video could enter twice.
+
+Do not hard-code a name prefix. Map frames by sorted image order, because numbering may start at 0 or 1. **Ask the owner before downloading more than about 50 GB in total.** The sources above stay well below that. The data and links are never committed to Git.
 
 ### 6.2 The six scripts
 
