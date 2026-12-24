@@ -51,11 +51,12 @@ def main():
         for t in main_tr[1:]:
             w, l, e = wins(t, c)
             md.append(f"- MMA-SORT has the higher HOTA than {tr[t][0]} on {w} of {len(names)} sequences, the lower on {l}, equal on {e}.")
-        for f, best in (("MOTA", max), ("DetA", max), ("FP", min), ("FN", min)):
-            top = best(main_tr, key=lambda t: scores[f"{t}_{c}"]["total"][f])
-            if top != "mmasort":
-                label = {"FP": "false alarms", "FN": "misses"}.get(f, f)
-                md.append(f"- **{tr[top][0]} is better than MMA-SORT in {label}**: {s(top, c, f)} against {s('mmasort', c, f)}.")
+        for t in main_tr[1:]:                      # every number in which a competitor wins
+            for f in FIELDS:
+                o, m = (scores[f"{x}_{c}"]["total"][f] for x in (t, "mmasort"))
+                if (o < m) if f in ("IDSW", "FP", "FN") else (o > m):
+                    label = {"FP": "false alarms", "FN": "misses", "IDSW": "ID switches"}.get(f, f)
+                    md.append(f"- **{tr[t][0]} is better than MMA-SORT in {label}**: {s(t, c, f)} against {s('mmasort', c, f)}.")
         md.append("")
     md += ["## The BoT-SORT crop problem", "",
            "BoT-SORT compares drones by their appearance, using a small picture (crop) cut out around each box. In the files that ship "
