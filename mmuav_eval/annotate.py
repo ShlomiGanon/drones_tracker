@@ -37,12 +37,15 @@ def frame_count(path):
 
 def render(out, slug, title, camera, name):
     cv2.setNumThreads(1)
-    seq = load_sequence(name)
-    tracks, labels = full_boxes(track_file(out, slug, camera, name)), boxes_by_frame(label_file(camera, name), labels=True)
-    target = video_file(out, slug, camera, name)
+    return draw_video(load_sequence(name).frames[camera], full_boxes(track_file(out, slug, camera, name)),
+                      boxes_by_frame(label_file(camera, name), labels=True), video_file(out, slug, camera, name), f"{title}   seq {name} {camera.upper()}")
+
+
+def draw_video(paths, tracks, labels, target, title, fps=30):
+    """Draw every track on every image and write one MP4 with the same number of frames."""
     target.parent.mkdir(parents=True, exist_ok=True)
     tmp, p = target.with_suffix(".part.mp4"), None
-    for f, (img,) in enumerate(images(seq.frames[camera], ahead=8, threads=1), 1):
+    for f, (img,) in enumerate(images(paths, ahead=8, threads=1), 1):
         img = cv2.copyMakeBorder(img, HEAD, 0, 0, 0, cv2.BORDER_CONSTANT, value=(24, 20, 18))
         for _, x, y, w, h in labels.get(f, []):
             cv2.rectangle(img, (round(x) - 3, round(y) - 3 + HEAD), (round(x + w) + 3, round(y + h) + 3 + HEAD), (255, 255, 255), 1)
@@ -52,17 +55,17 @@ def render(out, slug, title, camera, name):
             at = (round(x), max(round(y) - 5, 10) + HEAD)
             cv2.putText(img, str(i), at, cv2.FONT_HERSHEY_SIMPLEX, 0.45, (0, 0, 0), 3, cv2.LINE_AA)
             cv2.putText(img, str(i), at, cv2.FONT_HERSHEY_SIMPLEX, 0.45, c, 1, cv2.LINE_AA)
-        cv2.putText(img, f"{title}   seq {name} {camera.upper()}   frame {f}", (8, 21), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (240, 240, 240), 1, cv2.LINE_AA)
+        cv2.putText(img, f"{title}   frame {f}", (8, 21), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (240, 240, 240), 1, cv2.LINE_AA)
         if p is None:
             h, w = img.shape[:2]
-            p = subprocess.Popen([ffmpeg(), "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "bgr24", "-s", f"{w}x{h}", "-r", "30", "-i", "-",
-                                  "-c:v", "libx264", "-threads", "2", "-pix_fmt", "yuv420p", "-crf", "20", "-preset", "veryfast", str(tmp)], stdin=subprocess.PIPE)
+            p = subprocess.Popen([ffmpeg(), "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "bgr24", "-s", f"{w}x{h}", "-r", str(fps), "-i", "-",
+                                  "-vf", "pad=ceil(iw/2)*2:ceil(ih/2)*2", "-c:v", "libx264", "-threads", "2", "-pix_fmt", "yuv420p", "-crf", "20", "-preset", "veryfast", str(tmp)], stdin=subprocess.PIPE)
         p.stdin.write(img.tobytes())
     p.stdin.close()
-    if p.wait() or f != seq.length or frame_count(tmp) != seq.length:
-        raise RuntimeError(f"{slug} {camera} {name}: the video is not complete")
+    if p.wait() or f != len(paths) or frame_count(tmp) != f:
+        raise RuntimeError(f"{target.name}: the video is not complete")
     os.replace(tmp, target)
-    return seq.length
+    return f
 
 
 def main():

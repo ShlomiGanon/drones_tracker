@@ -8,6 +8,7 @@ confirmed event. Events come from events.py and lie only on labelled frames.
 import argparse
 import csv
 import json
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -240,10 +241,10 @@ class Clip:
 
 
 def ffmpeg():
-    found = sorted((WORK / "ffmpeg").glob("**/ffmpeg.exe"))
-    if not found:
-        raise SystemExit(f"STOP: ffmpeg.exe not found in {WORK / 'ffmpeg'}")
-    return str(found[0])
+    found = [str(p) for p in sorted((WORK / "ffmpeg").glob("**/ffmpeg.exe"))] or [shutil.which("ffmpeg")]
+    if not found[0]:
+        raise SystemExit(f"STOP: ffmpeg.exe not found in {WORK / 'ffmpeg'} or on the PATH")
+    return found[0]
 
 
 def main():
