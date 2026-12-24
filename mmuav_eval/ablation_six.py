@@ -18,9 +18,10 @@ import time
 from collections import Counter
 from pathlib import Path
 
-from .ablation import CAMERA, NAMES, PAPER_FULL, PAPER_NO_EVENT, PAPER_ROWS, change, count, entry
+from . import ablation
+from .ablation import CAMERA, NAMES, PAPER_FULL, PAPER_NO_EVENT, PAPER_ROWS, count, entry
 from .common import CAMERAS, ROOT, fixed_list, write_json
-from .run import expected_length, run_stage, track_file
+from .run import expected_length, make_adapter, run_stage, track_file
 
 FRAMEWORK, MMASORT = "Framework.png", "MMA-SORT.png"
 RUNS = (   # folder, switch, name in the diagram, what is said beside the name, diagram, folder before the renaming, meaning
@@ -34,11 +35,17 @@ RUNS = (   # folder, switch, name in the diagram, what is said beside the name, 
      "The stage uses no appearance and no motion: new tracks are confirmed by plain IoU only. It is not removed completely, because then no new track could ever be confirmed."),
 )
 INFO = {r[0]: r for r in RUNS}
-SLUG = "mmasort"
+SLUG = "mmasort"        # the full model; run.py uses the authors' original classes for this name
+TRACK = "tracker"       # any other name: run.py uses the switchable copy
 
 
 def title(run):
     return f"{INFO[run][2]} OFF" + (f" ({INFO[run][3]})" if INFO[run][3] else "")
+
+
+def change(field, new, old):
+    text = ablation.change(field, new, old)
+    return "0" if text in ("+0", "+0.00", "-0.00") else text
 
 
 def git(*x):
@@ -48,23 +55,28 @@ def git(*x):
 def fix(a):
     if git("status", "--porcelain", "--", "mmuav_eval", "repo"):
         raise SystemExit("STOP: the code has changes that are not committed")
-    if (a.out / "runs_all_6.json").exists():
-        raise SystemExit("STOP: the list of the six runs is already fixed")
     commit, now = git("rev-parse", "HEAD"), time.strftime("%Y-%m-%d %H:%M:%S")
-    write_json(a.out / "runs_all_6.json", {
-        "fixed_at": now, "note": "The complete list of the six runs, fixed before any score was calculated. Every result is reported.",
-        "full_model": str(a.base / SLUG), "work": str(a.work), "git_commit_runs_1_to_3": json.loads((a.out / "runs.json").read_text())["git_commit"],
-        "git_commit_runs_4_to_6": commit, "runs": [{"folder": r[0], "switched_off": r[2], "started_as": r[5]} for r in RUNS]})
+    if (a.out / "runs_all_6.json").exists():      # the list stays as it was fixed; only the settings of new runs are written
+        print("the list of the six runs is already fixed and is not changed")
+    else:
+        write_json(a.out / "runs_all_6.json", {
+            "fixed_at": now, "note": "The complete list of the six runs, fixed before any score was calculated. Every result is reported.",
+            "full_model": str(a.base / SLUG), "work": str(a.work), "git_commit_runs_1_to_3": json.loads((a.out / "runs.json").read_text())["git_commit"],
+            "runs": [{"folder": r[0], "switched_off": r[2], "started_as": r[5]} for r in RUNS]})
     for run, off, name, *_ in (r for r in RUNS if r[5] is None):
         write_json(a.work / run / "config.json", {"run": run, "fixed_at": now, "git_commit": commit, "workers": a.workers, "sequences": fixed_list(121),
-                                                  "entry": entry(SLUG, off, a.base, title(run))})
+                                                  "entry": entry(TRACK, off, a.base, title(run))})
     print(f"fixed: {', '.join(INFO)} at commit {commit[:7]}")
     return 0
 
 
 def track(a):
     c = json.loads((a.work / a.run / "config.json").read_text())
-    return 0 if run_stage("track", a.work / a.run, c["sequences"], c["workers"], slug=SLUG, entry=c["entry"]) else 1
+    tool, off = make_adapter(TRACK, c["entry"]), INFO[a.run][1]        # the same call as in every process of the run
+    if type(tool).__name__ != "SwitchableAdapter" or off in tool.on:
+        raise SystemExit(f"STOP: the runner does not switch {off} off")
+    print(f"{title(a.run)}: the runner uses {type(tool).__name__} for RGB and IR, systems on: {', '.join(tool.on)}", flush=True)
+    return 0 if run_stage("track", a.work / a.run, a.seqs.split(",") if a.seqs else c["sequences"], c["workers"], slug=TRACK, entry=c["entry"]) else 1
 
 
 # ---------------------------------------------------------------- does the switch reach both branches?
@@ -145,7 +157,7 @@ def places(a, fixed):
     """run -> (folder that holds the tracker folder, tracker folder)"""
     work, out = Path(fixed["work"]), {}
     for r in RUNS:
-        out[r[0]] = (work / r[0], SLUG) if r[5] is None else (a.out, r[0])
+        out[r[0]] = (work / r[0], TRACK) if r[5] is None else (a.out, r[0])
     return out
 
 
@@ -162,6 +174,10 @@ def score(a):
     missing = [(r, c, s) for r in runs for c in CAMERAS for s in names for k in ("tracks_full", "tracks_scored") if not track_file(*where[r], c, s, k).exists()]
     if missing:
         sys.exit(f"STOP: {len(missing)} track files are missing, for example {missing[0]}. Nothing was scored.")
+    for r in runs:          # a run that equals the full model everywhere means that the switch was ignored
+        for c in CAMERAS:
+            if all(track_file(*where[r], c, s).read_bytes() == track_file(base, SLUG, c, s).read_bytes() for s in names):
+                sys.exit(f"STOP: {r}, {c}: all 121 track files equal the full model. Nothing was scored.")
     jobs = {(r, c): (str(where[r][0]), where[r][1], f"tracks_scored/{c}", c) for r in ("full", *runs) for c in CAMERAS}
     raw = evaluate(jobs, names, workers=14, chunk=5)
     total = {k: flat(combine(raw[k], names)) for k in jobs}
@@ -204,7 +220,7 @@ def score(a):
           "All rows are our own runs on the same saved detections, with the same scoring. The full model is the existing result; it was not run again.",
           f"The list of runs was fixed on {fixed['fixed_at']}, before any score was calculated. Nothing was tuned, and every result is shown as it is.", "",
           "HOTA, DetA, AssA, MOTA and IDF1 are in percent, and higher is better. For ID switches, false alarms and misses, lower is better.",
-          "In brackets: the change from the full model.", "",
+          "In brackets: the change from the full model, calculated before rounding.", "",
           "- Appearance Re-ID OFF: Association2 is then also OFF, because it uses only appearance.",
           "- Association3 OFF: new tracks are confirmed by plain IoU only. Removing the stage completely would stop new tracks from ever being confirmed.", ""]
     table = [["camera", "run", "note", *(x for f in FIELDS for x in (f, f"{f}_change")), "HOTA_better_sequences", "HOTA_worse_sequences", "HOTA_same_sequences"]]
@@ -269,6 +285,7 @@ def main():
     ap.add_argument("--workers", type=int, default=4)
     ap.add_argument("--seq", default="0335")
     ap.add_argument("--frames", type=int, default=500)
+    ap.add_argument("--seqs", help="only these sequences, for a test")
     ap.add_argument("--notes")
     a = ap.parse_args()
     return {"fix": fix, "reach": reach, "track": track, "score": score}[a.action](a)
