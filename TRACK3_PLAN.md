@@ -2,7 +2,7 @@
 
 24 Dec 2026
 
-This plan replaces the earlier brief “run my model (MMA-SORT) and the Track 3 award-winning Strong Baseline”. The work runs on the owner’s machine. Read all of it before running anything, then start with the steps marked **START NOW**.
+This plan replaces the earlier brief “run my model (MMA-SORT) and the Track 3 award-winning Strong Baseline”. You are an engineering agent working on the owner’s machine. Read all of it before you run anything, then start with the steps marked **START NOW**.
 
 **What changed:** the competitor and its weights are not chosen yet. Build everything around a placeholder, so a model can be plugged in or swapped later by editing one config file.
 
@@ -54,7 +54,7 @@ Each is marked **DEFAULT, owner may change** where it is used. Use the default w
 
 | Step | Work | Label |
 | --- | --- | --- |
-| 1 | Repository check, branch, git safety (2) | START NOW |
+| 1 | No-AI-traces check, then the new working branch from installed-version (2) | START NOW |
 | 2 | Package skeleton, competitor config, adapters, synthetic fixtures (3, 4) | START NOW |
 | 3 | Validator, evaluator, output folders (6, 7) | START NOW |
 | 4 | CLI, input picker, systems list, confirmation screen, three buttons in the START.bat window (8) | START NOW |
@@ -72,34 +72,55 @@ Collect the data in parallel with steps 1 to 7, but do not wait for it.
 
 **Repository:** `https://github.com/ShlomiGanon/drones_tracker` (private; use the owner’s credentials on this machine).
 
-**Base branch:** `installed-version`. On 24 Dec 2026 it was the newest branch, last commit `a383f15` (29 Nov 2026). `main` is older, has unrelated history and holds only an installer kit.
+| Branch | Purpose | Rule |
+| --- | --- | --- |
+| `installed-version` | Base of all work | Never change it |
+| `feature/track3-comparison` | **Your working branch** | You create it, from `installed-version` |
+| `feature/track3-eval` | Carries only this plan, `TRACK3_PLAN.md`. Temporary | Read it, never work on it, never bring it into your branch |
+| `main` | Older installer kit with unrelated history | Never change it |
 
-1. Run `git fetch --all --prune` and list branches by date: `git for-each-ref --sort=-committerdate --format="%(committerdate:short) %(refname:short) %(subject)" refs/heads refs/remotes`. `feature/track3-eval` starts from `installed-version`. If another branch is newer than both, stop and ask.
-2. The branch `feature/track3-eval` already exists. It was created from `a383f15` and first held only this file. Run `git checkout feature/track3-eval && git pull --ff-only`. Do not create it again.
-3. Work and commit only on `feature/track3-eval`. Use small, plain commits such as `feat: competitor config` or `fix: write every frame`.
-4. **No merging of any kind.** No merge, rebase, cherry-pick or pull request, in any direction. Never commit to, force-push or change another branch. If the base gets new commits, only report it.
-5. **Ask the owner and wait for a yes before each push.** Push only `feature/track3-eval`, once the acceptance checks that apply have passed. Report the branch and last commit.
-6. Do not commit data, weights, `outputs/`, results or videos. Add those to `.gitignore` on this branch.
-
-### Commit identity and plain commits
-
-Commit messages, trailers, author and committer names, branch names, comments, docs and configs describe the work only. They carry the owner's identity and no tool attribution of any kind.
-
-- **Identity:** check `git config user.name` and `user.email` (repo and global) against `git log -5 --format="%an <%ae> | %cn <%ce>"`. If they are missing or not the owner's, stop and ask.
-- **Attribution:** turn off every automatic trailer or signature line in the tools in use. Write each commit message by hand.
-- **Hooks:** check `.git/hooks/`, `commit.template` and `core.hooksPath` for anything that adds text. Report it, do not delete it.
-- **Local notes and tool settings:** list them in **`.git/info/exclude`**, not in `.gitignore`, because a `.gitignore` entry would itself put their names in the diff.
-- Existing content of the repository stays as it is. The rule is about what is added.
-
-Before asking to push, show the output of these commands and check it line by line against this rule:
+1. **First pass the no-AI-traces check below.** Do no other work before it passes.
+2. Run `git fetch --all --prune`. On 24 Dec 2026 the tip of `installed-version` was `a383f15` (29 Nov 2026). If it has moved, or if another branch apart from `feature/track3-eval` is newer, stop and ask.
+3. Create the working branch from `installed-version`, by this exact name:
 
 ```bash
-git log installed-version..feature/track3-eval --format="%H%n%an <%ae>%n%cn <%ce>%n%B"
-git diff --name-only installed-version..feature/track3-eval
-git diff -U0 installed-version..feature/track3-eval | grep -E "^\+"
+git checkout installed-version && git pull --ff-only
+git checkout -b feature/track3-comparison
+git merge-base --is-ancestor origin/feature/track3-eval HEAD && echo "WRONG BASE - STOP"
+```
+
+4. Read the plan without bringing it into your branch: `git show origin/feature/track3-eval:TRACK3_PLAN.md`. If you save a copy, keep it outside the repository. **Never commit the plan file.**
+5. Work and commit only on `feature/track3-comparison`. Use small, plain commits such as `feat: competitor config` or `fix: write every frame`.
+6. **No merging of any kind.** No merge, rebase, cherry-pick or pull request, in any direction, and above all nothing from `feature/track3-eval`. Never commit to, force-push or change another branch. If the base gets new commits, only report it.
+7. **Ask the owner and wait for a yes before each push.** Repeat the no-AI-traces check first. Push only `feature/track3-comparison`, once the acceptance checks that apply have passed. Report the branch and last commit.
+8. Do not commit data, weights, `outputs/`, results or videos. Add those to `.gitignore` on this branch.
+9. **Last step of the whole plan:** when all work is finished, ask the owner whether to delete `feature/track3-eval`. Delete it, on GitHub and locally, only after a yes given at that point.
+
+### No AI traces: check before any work and before each push
+
+Nothing on your working branch may mention Claude, Anthropic, an AI or an agent: commit messages, trailers, author or committer names, branch names, tags, comments, docs, configs or notebook metadata.
+
+**Before the first change, verify and show the owner:**
+
+- **Identity:** compare `git config user.name` and `user.email` (repo and global) with `git log -5 --format="%an <%ae> | %cn <%ce>" installed-version`. If they are missing or not the owner’s, stop and ask. Check that no `GIT_AUTHOR_*` or `GIT_COMMITTER_*` variable overrides them.
+- **Attribution:** turn off automatic attribution in your tool (for Claude Code, `"includeCoAuthoredBy": false` and any similar setting). Write each commit message yourself.
+- **Hooks and templates:** check `.git/hooks/`, `commit.template` and `core.hooksPath` for anything that adds text. Report it, do not delete it.
+- **Signing:** check `commit.gpgsign` and `user.signingkey`. The existing commits are not signed. If a key belongs to a tool and not to the owner, stop and ask.
+- **Your own files** (`CLAUDE.md`, `.claude/`, notes): list them in **`.git/info/exclude`**, not in `.gitignore`. A `.gitignore` entry would itself put the name in the diff.
+- The existing window already has an “Install / Open Claude Code” button. Leave existing content as it is; the rule is about what you add.
+
+**After the first commit and before each push, show this output.** The first command must show only the owner’s name. The other three must be empty:
+
+```bash
+git log installed-version..feature/track3-comparison --format="%h %an <%ae> | %cn <%ce>"
+git log installed-version..feature/track3-comparison --format="%H%n%an <%ae>%n%cn <%ce>%n%B" | grep -niE "claude|anthropic|co-authored|generated with|\bai\b|agent|llm|gpt"
+git diff -U0 installed-version..feature/track3-comparison | grep -E "^\+" | grep -niE "claude|anthropic|generated with|\bai\b-generated|llm"
+git diff --name-only installed-version..feature/track3-comparison | grep -niE "claude|TRACK3_PLAN"
 ```
 
 If something slips in, tell the owner and fix it only in unpushed commits of this branch.
+
+*Note for the owner: this is a college assignment, so check whether the college requires disclosing AI use.*
 
 ## 3. The competitor placeholder · START NOW to build, NEEDS COMPETITOR to fill
 
@@ -575,14 +596,14 @@ Build and test this now with a small dummy Linux program that reads the images a
 
 ### Report to the owner at these points
 
-1. Machine facts and base branch.
+1. No-AI-traces check, machine facts and base branch.
 2. The interface and the stub comparison work.
 3. Equality test passed.
 4. Data ready, detector path chosen, time estimate.
 5. MMA-SORT run done.
 6. Competitor config filled and approved.
 7. Competitor run done.
-8. Report done.
+8. Report done. Ask whether to delete the plan branch, feature/track3-eval.
 
 ## Appendix A. A possible candidate, not selected
 
