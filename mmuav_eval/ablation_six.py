@@ -161,6 +161,17 @@ def places(a, fixed):
     return out
 
 
+def different(where, base, runs, names):
+    """Per run and per camera: how many track files differ from the full model. None at all means that the switch may have been ignored there."""
+    lines, warn = ["Track files that differ from the full model, counted for each camera on its own"], []
+    for r in runs:
+        for c in CAMERAS:
+            n = sum(track_file(*where[r], c, s).read_bytes() != track_file(base, SLUG, c, s).read_bytes() for s in names)
+            lines.append(f"{'OK     ' if n else 'WARNING'} {r}, {CAMERA[c].lower()}: {n} of {len(names)}" + ("" if n else " - ALL TRACKS EQUAL THE FULL MODEL"))
+            warn += [] if n else [f"{r} ({CAMERA[c].lower()})"]
+    return lines, warn
+
+
 def score(a):
     from .events import boxes_by_frame, label_file, match_sequence
     from .score import FIELDS, combine, evaluate, flat
@@ -174,10 +185,11 @@ def score(a):
     missing = [(r, c, s) for r in runs for c in CAMERAS for s in names for k in ("tracks_full", "tracks_scored") if not track_file(*where[r], c, s, k).exists()]
     if missing:
         sys.exit(f"STOP: {len(missing)} track files are missing, for example {missing[0]}. Nothing was scored.")
-    for r in runs:          # a run that equals the full model everywhere means that the switch was ignored
-        for c in CAMERAS:
-            if all(track_file(*where[r], c, s).read_bytes() == track_file(base, SLUG, c, s).read_bytes() for s in names):
-                sys.exit(f"STOP: {r}, {c}: all 121 track files equal the full model. Nothing was scored.")
+    lines, warn = different(where, base, runs, names)
+    (a.out / "checks" / "tracks_differ_per_camera.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    print("\n".join(lines))
+    if warn:
+        sys.exit("STOP: nothing was scored. The switch did not change any track in: " + ", ".join(warn))
     jobs = {(r, c): (str(where[r][0]), where[r][1], f"tracks_scored/{c}", c) for r in ("full", *runs) for c in CAMERAS}
     raw = evaluate(jobs, names, workers=14, chunk=5)
     total = {k: flat(combine(raw[k], names)) for k in jobs}
