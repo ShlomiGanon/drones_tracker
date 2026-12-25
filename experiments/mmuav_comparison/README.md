@@ -34,6 +34,7 @@ The other scripts are not needed for this. They document how things were checked
 | `run_ablation.sh` | Runs Motion Re-ID, Association2 and Appearance Re-ID OFF, one after the other |
 | `run_ablation_new.sh` | Runs KalmanFilter, Association1 and Association3 OFF at the same time; finished files are skipped |
 | `watch_new.py` | Prints the progress of the three parallel runs |
+| `run_ogaa_adfm.py` | Runs OGAA OFF and ADFM OFF with `mmuav_eval.ablation_network` (switched off at inference, not retrained) and saves the finished files to a second drive |
 | `motion_proof.py` | Shows that Motion Re-ID was really off: tracks that differ, score changes, and the authors' own trackers with `use_event_3` off |
 | `motion_cue.py` | Measures how often the event cue is used and how often it refuses a match |
 | `event_empty.py` | Counts how many labelled colour drones have an empty event picture around them |
