@@ -45,6 +45,15 @@ The other scripts are not needed for this. They document how things were checked
 | `Association1_OFF/config.json` | Settings of this run |
 | `Association3_OFF/config.json` | Settings of this run (new tracks are confirmed by plain IoU only) |
 
+## second_computer
+
+The remaining 81 sequences of the full model, OGAA OFF and ADFM OFF, on a second computer. How to continue them on an empty computer: [RESTART.md](RESTART.md).
+
+| File | What it does |
+| --- | --- |
+| `run81.py` | Downloads the images in small batches, runs all three versions, saves and checks each finished sequence on a second drive, and continues after a stop |
+| `score81.py` | Partial and final scores, the comparison of the 81 with the 40, and the effect of the computer |
+
 ## checks
 
 | File | What it does |
