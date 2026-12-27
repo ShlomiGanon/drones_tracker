@@ -1,6 +1,6 @@
 # MM-UAV comparison: scripts and settings of the runs
 
-The helper scripts and settings used on 24 Dec 2026 to compare MMA-SORT, BoT-SORT and OC-SORT on MM-UAV, and for the ablation of MMA-SORT. The program itself is in `mmuav_eval/`. The scripts are kept exactly as they were used. Results, videos, tracks and labels are not in this repository.
+The helper scripts and settings used on 24 Dec 2026 to compare MMA-SORT, BoT-SORT and OC-SORT on MM-UAV, and for the ablation of MMA-SORT. The program itself is in `mmuav_eval/`. The scripts are kept exactly as they were used, except `ablation/run_lab_rest.py` and `ablation/score_lab.py`. These two were written again afterwards from the description of the last run on 27 Dec 2026. They were tested with stand-in data only, not with the real detector. Results, videos, tracks and labels are not in this repository.
 
 **Paths:** many files point to `D:\mmuav_work` (also written `D:/mmuav_work` or `/d/mmuav_work`). Change these paths on another computer. The `.sh` files need Git Bash.
 
@@ -35,6 +35,8 @@ The other scripts are not needed for this. They document how things were checked
 | `run_ablation_new.sh` | Runs KalmanFilter, Association1 and Association3 OFF at the same time; finished files are skipped |
 | `watch_new.py` | Prints the progress of the three parallel runs |
 | `run_ogaa_adfm.py` | Runs OGAA OFF and ADFM OFF with `mmuav_eval.ablation_network` (switched off at inference, not retrained) and saves the finished files to a second drive |
+| `run_lab_rest.py` | **Reconstruction, not the script that made the results.** Runs OGAA OFF and ADFM OFF on the 81 sequences after the first 40, on the lab computer, and saves and checks each finished sequence on a second drive |
+| `score_lab.py` | **Reconstruction, not the script that made the results.** Partial and final scores of the full model, OGAA OFF and ADFM OFF, all from the lab computer |
 | `motion_proof.py` | Shows that Motion Re-ID was really off: tracks that differ, score changes, and the authors' own trackers with `use_event_3` off |
 | `motion_cue.py` | Measures how often the event cue is used and how often it refuses a match |
 | `event_empty.py` | Counts how many labelled colour drones have an empty event picture around them |
