@@ -129,6 +129,8 @@ After the setup, every double-click on `START.bat` opens this window:
 | **Score Results (Optional)** | Compares a result with the official answers of the MM-UAV test set (HOTA, MOTA and IDF1, from 0 to 1, higher is better). Only useful for videos *from that test set*. The first time, it offers to download the Evaluation Toolkit. |
 | **Install / Open Claude Code** | Claude Code is an AI assistant that can explain this project and help with problems. It is optional and needs a Claude account. The first time, it offers to install it. |
 | **Check / Repair Setup** | Runs all the setup steps again and fixes what is missing or broken, for example a deleted model file or a new graphics card. |
+| **MM-UAV: Run MMA-SORT** | Runs MMA-SORT with all its parts on an MM-UAV sequence folder (with `rgb_frame`, `ir_frame` and `event_frame`), a folder of such folders, or video files. IR and EVENT can be missing. All cameras must have the same number of frames. Before the start you see what will run. |
+| **MM-UAV: Run with Selected Systems** | The same, but first you choose which parts of the tracker are on. |
 | **Exit** | Closes the program. |
 
 **Cancel** or the **X** on any window takes you back to the main window.
@@ -152,6 +154,11 @@ Every run gets its own folder in `data\output`, named after the video, for examp
 
 The text files hold positions for frames 1, 21, 41, ... (every 20th frame). This is how the authors' code works.
 The videos show every frame.
+
+The two **MM-UAV** buttons make a folder named after the date, the time and the parts that were on, for example
+`20270105-1430_run_ALL`. It is made in `data\output`, or in the `outputs` folder next to the project if there is one.
+It holds the positions for every frame (`tracks_full`), the videos and `run.json`. Scores are only calculated for
+sequences of the MM-UAV test set, because only those have official answers.
 
 More details: [docs/README_RUN.md](docs/README_RUN.md).
 
@@ -230,6 +237,8 @@ repo/                the tracker: the authors' code (unchanged) + our Windows ad
   checksums.txt        fingerprints of the 5 model files
   weights/             the model files            (downloaded by START.bat, not in Git)
   evaluation/          the optional scoring tool  (downloaded on request, not in Git)
+mmuav_eval/          the comparison on MM-UAV and the program behind the two MM-UAV buttons
+experiments/         scripts and settings of the comparison and ablation runs
 docs/                more detailed documents
 data/input/          put your videos here                       (not in Git)
 data/output/         results, one folder per run                (not in Git)

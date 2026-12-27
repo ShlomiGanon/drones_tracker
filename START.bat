@@ -920,6 +920,122 @@ function Invoke-Claude {
     Start-Process -FilePath 'cmd.exe' -WorkingDirectory $Root -ArgumentList ('/k title Claude Code - Drone Tracker && "' + $claude + '"')
 }
 
+# ---- MM-UAV: MMA-SORT on picked folders or videos (the work is done by mmuav_eval\custom.py)
+
+# Asks for the input. Returns the lines of the input list, or $null.
+function Pick-MmuavInput {
+    $kind = Show-Message ("What do you want to run?`n`n" +
+        "Yes = a folder (one MM-UAV sequence, or a folder with several sequences)`n" +
+        "No = video files`n" +
+        "Cancel = go back") 'Question' 'YesNoCancel'
+    if ($kind -eq 'Yes') {
+        $dir = Pick-Folder 'Choose a sequence folder (with rgb_frame, ir_frame, event_frame) or a folder of such folders' $InputDir
+        if (-not $dir) { return $null }
+        return @("folder=$dir")
+    }
+    if ($kind -ne 'No') { return $null }
+    $rgb = Pick-File 'Step 1: choose the normal colour (RGB) video' $VideoFilter $InputDir
+    if (-not $rgb) { return $null }
+    $list = @("rgb=$rgb")
+    foreach ($c in @(@('ir', 'thermal (IR)', 'Step 2'), @('event', 'EVENT camera', 'Step 3'))) {
+        if (Ask-YesNo "Do you ALSO have the $($c[1]) video of the same flight?`n`nIt must have the same number of frames. Click No to skip it." $true) {
+            $f = Pick-File "$($c[2]): choose the $($c[1]) video of the same flight" $VideoFilter (Split-Path $rgb -Parent)
+            if ($f) { $list += "$($c[0])=$f" }
+        }
+    }
+    return $list
+}
+
+# One checkbox for each part of the tracker. Returns the codes that are on, or $null on Cancel.
+function Show-SystemsForm($systems) {
+    $f = New-Object System.Windows.Forms.Form
+    $f.Text = 'MM-UAV: choose the systems'
+    $f.StartPosition = 'CenterScreen'
+    $f.TopMost = $true
+    $f.FormBorderStyle = 'FixedDialog'
+    $f.MaximizeBox = $false
+    $f.MinimizeBox = $false
+    $f.Font = New-Object System.Drawing.Font('Segoe UI', 10)
+    $f.BackColor = [System.Drawing.Color]::White
+    $boxes = @()
+    $y = 16
+    foreach ($s in $systems) {
+        $b = New-Object System.Windows.Forms.CheckBox
+        $b.Text = $s.text
+        if ($s.locked) { $b.Text += '  (always on)' }
+        $b.Tag = $s.code
+        $b.Checked = $true
+        $b.Enabled = -not $s.locked
+        $b.SetBounds(20, $y, 640, 28)
+        $f.Controls.Add($b)
+        $boxes += $b
+        $y += 32
+    }
+    $y += 12
+    $all = New-Object System.Windows.Forms.Button
+    $all.Text = 'All on'
+    $all.SetBounds(20, $y, 110, 36)
+    $all.Add_Click({ foreach ($c in $this.FindForm().Controls) { if ($c -is [System.Windows.Forms.CheckBox]) { $c.Checked = $true } } })
+    $ok = New-Object System.Windows.Forms.Button
+    $ok.Text = 'OK'
+    $ok.DialogResult = [System.Windows.Forms.DialogResult]::OK
+    $ok.SetBounds(430, $y, 110, 36)
+    $cancel = New-Object System.Windows.Forms.Button
+    $cancel.Text = 'Cancel'
+    $cancel.DialogResult = [System.Windows.Forms.DialogResult]::Cancel
+    $cancel.SetBounds(550, $y, 110, 36)
+    $f.Controls.AddRange(@($all, $ok, $cancel))
+    $f.AcceptButton = $ok
+    $f.CancelButton = $cancel
+    $f.ClientSize = New-Object System.Drawing.Size(680, ($y + 52))
+    $f.Add_Shown({ $this.Activate() })
+    try {
+        if ($f.ShowDialog() -ne [System.Windows.Forms.DialogResult]::OK) { return $null }
+        return @($boxes | Where-Object { $_.Checked } | ForEach-Object { $_.Tag })
+    } finally { $f.Dispose() }
+}
+
+function Invoke-Mmuav([bool]$choose) {
+    if (-not (Test-Ready)) { return }
+    $base = @('-X', 'utf8', '-m', 'mmuav_eval.custom')
+    $extra = @()
+    Push-Location -LiteralPath $Root
+    $listFile = Join-Path $Root 'data\work\picked.txt'
+    try {
+        if ($choose) {
+            $json = Get-ProgramOutput $Py ($base + @('systems', '--json'))
+            if (-not $json) { Show-Error 'The list of systems could not be read. The details are in the black window.'; return }
+            $systems = $json | ConvertFrom-Json
+            $on = Show-SystemsForm $systems
+            if ($null -eq $on) { return }
+            $extra = @('--systems', ($on -join ','))
+        }
+        $list = Pick-MmuavInput
+        if (-not $list) { return }
+        New-Item -ItemType Directory -Force -Path (Split-Path $listFile -Parent) | Out-Null
+        [IO.File]::WriteAllLines($listFile, [string[]]$list, (New-Object System.Text.UTF8Encoding $false))
+        $rest = @('--input-list', $listFile) + $extra
+        Say '  Looking at the chosen files ...'
+        [void](Invoke-Logged $Py ($base + @('plan', '--json') + $rest))
+        $plan = $null
+        try { $plan = ($script:LastLines | Where-Object { $_.StartsWith('{') } | Select-Object -Last 1) | ConvertFrom-Json } catch { }
+        if (-not $plan) { Show-Error 'The chosen files could not be checked. The details are in the black window.'; return }
+        if (-not $plan.ok) { Show-Error $plan.text; return }
+        if (-not (Ask-OkCancel ($plan.text + "`n`nStart now?"))) { Say '  Cancelled.'; return }
+        Say-Step 'MM-UAV: running MMA-SORT'
+        $rc = Invoke-Logged $Py ($base + @('run') + $rest)
+        $where = ($script:LastLines | Where-Object { $_.StartsWith('RESULTS=') } | Select-Object -Last 1) -replace '^RESULTS=', ''
+        if (-not $where) { Show-Error "The run stopped with an error.`n`nThe details are in the black window and in the 'logs' folder."; return }
+        $scores = ($script:LastLines | Where-Object { $_ -match 'HOTA|NO SCORES|FAILED' } | Select-Object -First 12) -join "`n"
+        $head = 'Finished!'
+        if ($rc -ne 0) { $head = 'Finished, but some items failed.' }
+        if (Ask-YesNo "$head`n`n$scores`n`nThe results are in:`n$where`n`nOpen this folder now?") { Start-Process explorer.exe -ArgumentList ('"' + $where + '"') }
+    } finally {
+        Pop-Location
+        Remove-Item -LiteralPath $listFile -Force -ErrorAction SilentlyContinue
+    }
+}
+
 function Invoke-Repair {
     $ok = Invoke-Setup $true
     if (-not $ok) { Say '  The check did not finish.' }
@@ -934,7 +1050,7 @@ function Show-MainMenu {
     $f.MaximizeBox = $false
     $f.Font = New-Object System.Drawing.Font('Segoe UI', 11)
     $f.BackColor = [System.Drawing.Color]::White
-    $f.ClientSize = New-Object System.Drawing.Size(440, 520)
+    $f.ClientSize = New-Object System.Drawing.Size(440, 652)
     $f.Tag = 'exit'
 
     $title = New-Object System.Windows.Forms.Label
@@ -960,14 +1076,27 @@ function Show-MainMenu {
         @('score',   'Score Results (Optional)'),
         @('claude',  'Install / Open Claude Code'),
         @('repair',  'Check / Repair Setup'),
+        @('mmuav',   'MM-UAV: Run MMA-SORT'),
+        @('systems', 'MM-UAV: Run with Selected Systems'),
         @('exit',    'Exit')
     )
+    # On a low screen the buttons go into two columns.
+    $two = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea.Height -lt 700
+    if ($two) {
+        $f.ClientSize = New-Object System.Drawing.Size(780, 388)
+        $title.Width = 740
+        $status.Width = 740
+    }
     $y = 100
+    $n = 0
     foreach ($it in $items) {
         $b = New-Object System.Windows.Forms.Button
         $b.Text = $it[1]
         $b.Tag = $it[0]
-        $b.SetBounds(50, $y, 340, 52)
+        $x = 50
+        if ($two) { $x = 40 + 360 * [math]::Floor($n / 4); $y = 100 + 66 * ($n % 4) }
+        $n++
+        $b.SetBounds($x, $y, 340, 52)
         $b.Cursor = [System.Windows.Forms.Cursors]::Hand
         if ($it[0] -eq 'track') { $b.Font = New-Object System.Drawing.Font('Segoe UI', 12, [System.Drawing.FontStyle]::Bold) }
         $b.Add_Click({ $form = $this.FindForm(); $form.Tag = $this.Tag; $form.Close() })
@@ -1013,6 +1142,8 @@ try {
                 'score'   { Invoke-Score }
                 'claude'  { Invoke-Claude }
                 'repair'  { Invoke-Repair }
+                'mmuav'   { Invoke-Mmuav $false }
+                'systems' { Invoke-Mmuav $true }
             }
         } catch {
             $m = $_.Exception.Message

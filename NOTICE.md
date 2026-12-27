@@ -25,6 +25,12 @@ The 5 model files were published by the same authors (Google Drive folder linked
 For this project they are attached to a GitHub Release. If it is not visible without a login, `START.bat` opens the
 authors' page instead.
 
+## OC-SORT (used only for the comparison)
+
+`mmuav_eval/third_party/ocsort/` holds files of OC-SORT, commit `8462e7e`, MIT License (the licence text is in that
+folder). `mmuav_eval/detect.py` and `mmuav_eval/mmasort/tracker.py` follow parts of the authors' MMA-SORT code; the
+changes are described at the top of each file.
+
 ## Our own additions
 
 Everything that makes the authors' code run on Windows with a modern Python:
