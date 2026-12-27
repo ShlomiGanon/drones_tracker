@@ -491,7 +491,7 @@ function Install-Ffmpeg {
     Say-Good 'ffmpeg installed in tools\ffmpeg'
 }
 
-# ---- Model files (weights) from the private GitHub Release
+# ---- Model files (weights) from the GitHub Release
 function Get-WeightList {
     $list = @()
     foreach ($line in Get-Content -LiteralPath (Join-Path $Repo 'checksums.txt')) {
@@ -531,7 +531,8 @@ function Save-Token([string]$token) {
 }
 
 function Invoke-GitHub([string]$path, [string]$token) {
-    $h = @{ 'Authorization' = "Bearer $token"; 'Accept' = 'application/vnd.github+json'; 'X-GitHub-Api-Version' = '2022-11-28'; 'User-Agent' = 'drone-tracker-setup' }
+    $h = @{ 'Accept' = 'application/vnd.github+json'; 'X-GitHub-Api-Version' = '2022-11-28'; 'User-Agent' = 'drone-tracker-setup' }
+    if ($token) { $h['Authorization'] = "Bearer $token" }
     try {
         $r = Invoke-WebRequest -Uri ('https://api.github.com' + $path) -Headers $h -UseBasicParsing
         return @{ Status = [int]$r.StatusCode; Body = ($r.Content | ConvertFrom-Json) }
@@ -551,7 +552,7 @@ function Test-Token([string]$token) {
         0   { return @{ Ok = $false; Kind = 'net'; Why = "Could not reach GitHub.`n`nPlease check your internet connection." } }
         401 { return @{ Ok = $false; Kind = 'token'; Why = "GitHub did not accept this token.`n`nIt may be mistyped, cut off when copying, or expired.`nPlease make a new token (see 'Getting your GitHub token' in README.md) and paste it again." } }
         403 { return @{ Ok = $false; Kind = 'token'; Why = "GitHub refused the request.`n`nIf the project belongs to an organization, an owner may still need to approve your token.`nIt can also mean too many tries in a short time - wait a few minutes and try again." } }
-        404 { return @{ Ok = $false; Kind = 'token'; Why = "This token cannot see the private project '$o/$r'.`n`nPlease check that:`n  - under 'Repository access' you chose 'Only select repositories' and picked $r`n  - under 'Permissions' you gave 'Contents' the access 'Read-only'`n  - the project owner has given your GitHub account access to the project" } }
+        404 { return @{ Ok = $false; Kind = 'token'; Why = "This token cannot see the project '$o/$r'.`n`nPlease check that:`n  - under 'Repository access' you chose 'Only select repositories' and picked $r`n  - under 'Permissions' you gave 'Contents' the access 'Read-only'`n  - the project owner has given your GitHub account access to the project" } }
         default { return @{ Ok = $false; Kind = 'net'; Why = "GitHub answered with an unexpected error (code $($repoAns.Status)). Please try again in a few minutes." } }
     }
     $relAns = Invoke-GitHub "/repos/$o/$r/releases/tags/$t" $token
@@ -587,7 +588,7 @@ function Get-WorkingToken {
         }
     }
 
-    $intro = ("The model files for this project are stored in a PRIVATE GitHub project, so GitHub needs to know it is you.`n`n" +
+    $intro = ("The model files cannot be seen on GitHub without a login, so GitHub needs to know it is you.`n`n" +
         "For that you need a 'token' - a long password-like code that starts with github_pat_ .`n" +
         "The guide 'Getting your GitHub token' in README.md shows how to make one in about 2 minutes.`n`n" +
         "Paste your token below (right-click > Paste, or Ctrl+V), then click OK.")
@@ -618,6 +619,41 @@ function Get-WorkingToken {
     return $null
 }
 
+# Is the release with the model files visible without a login? Returns the release or $null.
+function Get-PublicRelease {
+    $a = Invoke-GitHub "/repos/$($Config['github_owner'])/$($Config['github_repo'])/releases/tags/$($Config['weights_release_tag'])" ''
+    if ($a.Status -eq 200) { return $a.Body }
+    return $null
+}
+
+# The user downloads the files from the authors' page and puts them anywhere inside repo\weights.
+# Every file is recognised by its size and fingerprint and moved to its place. Returns $true when all are correct.
+function Get-WeightsFromAuthors {
+    New-Item -ItemType Directory -Force -Path $Weights | Out-Null
+    Start-Process $Config['weights_authors_url']
+    Start-Process explorer.exe -ArgumentList ('"' + $Weights + '"')
+    while ($true) {
+        $missing = @(Get-WeightList | Where-Object { -not (Test-WeightFile $_) })
+        if ($missing.Count -eq 0) { return $true }
+        $names = ($missing | ForEach-Object { '  ' + ($_.Rel -replace '^weights/', '') + ('  ({0:N0} MB)' -f ($_.Size / 1MB)) }) -join "`n"
+        if (-not (Ask-OkCancel ("The authors' page was opened in your browser, and the folder for the files in another window:`n`n    $Weights`n`n" +
+            "Please download these files from the authors' page and put them into that folder:`n`n$names`n`n" +
+            "The sub-folders do not matter: every file is checked and put in the right place.`n`nClick OK when the files are there."))) { return $false }
+        Say '  Checking the files ...'
+        $found = @(Get-ChildItem -LiteralPath $Weights -Recurse -File)
+        foreach ($w in $missing) {
+            $hit = $found | Where-Object { $_.Length -eq $w.Size -and (Test-Path -LiteralPath $_.FullName) } |
+                Where-Object { (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash -eq $w.Sha256 } | Select-Object -First 1
+            if (-not $hit) { Say-Warn "not found or not correct: $($w.Rel)"; continue }
+            if ($hit.FullName -ne $w.Path) {
+                New-Item -ItemType Directory -Force -Path (Split-Path $w.Path -Parent) | Out-Null
+                Move-Item -LiteralPath $hit.FullName -Destination $w.Path -Force
+            }
+            Say-Good "$($w.Asset) is correct"
+        }
+    }
+}
+
 function Install-Weights {
     Say-Step 'Step 4 of 6: Model files (about 445 MB)'
     $all = Get-WeightList
@@ -626,10 +662,25 @@ function Install-Weights {
     if ($missing.Count -eq 0) { Say-Good 'all 5 model files are present and correct'; return }
     Say "  $($missing.Count) of 5 model files must be downloaded."
 
-    $access = Get-WorkingToken
+    Say '  Looking for the files on GitHub, without a login ...'
+    $access = $null
+    $public = Get-PublicRelease
+    if ($public) { Say-Good 'the files can be downloaded without a login'; $access = @{ Token = ''; Release = $public } }
+    else {
+        $how = Show-Message ("The $($missing.Count) missing model file(s) cannot be downloaded from GitHub without a login.`n`n" +
+            "Yes = Get the files from the authors' page`n" +
+            "No = I have a token (private repository)`n" +
+            "Cancel = stop here") 'Question' 'YesNoCancel'
+        Say ('  Choice: ' + $how)
+        if ($how -eq 'Yes') {
+            if (Get-WeightsFromAuthors) { Say-Good 'all model files are ready'; return }
+            Stop-Friendly "The model files are not complete, so the tracker cannot run yet.`n`nClick 'Check / Repair Setup' to continue later."
+        }
+        if ($how -eq 'No') { $access = Get-WorkingToken }
+    }
     if (-not $access) {
         Stop-Friendly ("The model files were not downloaded, so the tracker cannot run yet.`n`n" +
-            "When you have a working GitHub token, click 'Check / Repair Setup' to try again.`nSee 'Getting your GitHub token' in README.md.")
+            "Click 'Check / Repair Setup' to try again.`nSee 'Getting the model files' in README.md.")
     }
     $assets = @($access.Release.assets)
     $n = 0
@@ -644,7 +695,8 @@ function Install-Weights {
             Say ("  Downloading file {0} of {1}: {2} ({3:N0} MB)" -f $n, $missing.Count, $w.Asset, ($w.Size / 1MB))
             if (Test-Path -LiteralPath $part) { Remove-Item -LiteralPath $part -Force }
             # The token is handed to curl through its input, so it never shows up in the list of running programs.
-            $cfg = "header = `"Authorization: Bearer $($access.Token)`"`nheader = `"Accept: application/octet-stream`"`nheader = `"User-Agent: drone-tracker-setup`"`n"
+            $cfg = "header = `"Accept: application/octet-stream`"`nheader = `"User-Agent: drone-tracker-setup`"`n"
+            if ($access.Token) { $cfg = "header = `"Authorization: Bearer $($access.Token)`"`n" + $cfg }
             $url = "https://api.github.com/repos/$($Config['github_owner'])/$($Config['github_repo'])/releases/assets/$($asset.id)"
             $cfg | & $Curl -K - -L --fail --retry 3 --retry-delay 5 --progress-bar -o $part $url | Out-Host
             if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $part)) { Say-Warn "download problem (curl code $LASTEXITCODE)"; continue }
@@ -723,7 +775,7 @@ function Invoke-Setup([bool]$repair) {
             "  - Python 3.10 (if it is missing)`n" +
             "  - the AI libraries (PyTorch) and other packages`n" +
             "  - ffmpeg (a video tool), if it is missing`n" +
-            "  - the 5 model files from GitHub (a token is needed)`n`n" +
+            "  - the 5 model files, if they are missing`n`n" +
             "It takes about 15-30 minutes and downloads about 3-4 GB.`n" +
             "You need about 12 GB of free disk space.`n`n" +
             "You can watch the progress in the black window. Click OK to start.")
