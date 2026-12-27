@@ -13,7 +13,8 @@ first those that the second computer did not finish, then the rest, each group i
 rest_seqs.txt. Only the names are read from the second computer, never its results.
 Detection and tracking are those of mmuav_eval.ablation_network, with its own worker.
 After every sequence its files are copied to SAVED/ablation_work/lab_computer_rest, read back and
-compared (SHA256); only then it is marked as done in progress.json. Nothing is ever deleted.
+compared (SHA256); only then it is marked as done in progress.json. Nothing is ever deleted. If
+progress.json there comes from the original script, this one stops and changes nothing.
 """
 import argparse
 import hashlib
@@ -37,6 +38,7 @@ from mmuav_eval.detect import detection_file, load_detections  # noqa: E402
 from mmuav_eval.run import expected_length, track_file  # noqa: E402
 
 NAME = "lab_computer_rest"
+WRITER = "run_lab_rest.py, reconstruction"
 START_METHOD = "spawn"
 TRIES = 3
 START, END = "<!-- lab computer: start -->", "<!-- lab computer: end -->"
@@ -108,7 +110,9 @@ class Backup:
         self.work, self.saved, self.root = work, saved, saved / "ablation_work" / NAME
         self.file, self.failed_in_a_row = self.root / "progress.json", 0
         self.p = json.loads(self.file.read_text(encoding="utf-8")) if self.file.exists() else {
-            "order": None, "total": 81, "done": {}, "failures": {}, "partial": [], "last_good_backup": None}
+            "written_by": WRITER, "order": None, "total": 81, "done": {}, "failures": {}, "partial": [], "last_good_backup": None}
+        if self.p.get("written_by") != WRITER:
+            raise SystemExit(f"STOP: {self.file} was written by another script, probably the original one. Nothing was changed.")
 
     def put(self, src):
         """Copy, read back, compare. Two tries."""
