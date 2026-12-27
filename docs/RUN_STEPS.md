@@ -20,7 +20,7 @@ Follow in order. Each step says what success looks like.
 
 ## 1. Get the package
 
-The master folder no longer contains the authors' code (it is downloaded at a pinned commit on every install). Run `INSTALL.bat` once (see the first section) to assemble a complete package folder: authors' code + our files (`overlay\`) + weights (`weights\`, 5 checkpoints, ≈ 444 MB, checked against `checksums.txt`). The install path must be **ASCII-only**, without spaces and with **no `rgb`** in any folder name, e.g. `C:\mmuav_portable`.
+The master folder no longer contains the authors' code (it is downloaded at a pinned commit on every install). Run `INSTALL.bat` once (see the first section) to assemble a complete package folder: authors' code + our files (`overlay\`) + weights (5 checkpoints, ≈ 444 MB, taken from `weights\` or downloaded from the GitHub release, checked against `checksums.txt`). The install path must be **ASCII-only**, without spaces and with **no `rgb`** in any folder name, e.g. `C:\mmuav_portable`.
 
 Steps 2-7 describe the same checks by hand inside such an installed folder. In an INSTALL.bat install, use the launchers instead of the `repo\*.bat` files (see the warning above).
 
@@ -88,6 +88,6 @@ The console shows the progress. Success: the last line is `DONE in … s. Result
 | `the package path is not usable …` | Move the package to an ASCII-only path without `rgb` in it (step 1) |
 | `REFUSED: durations differ by … s` | The RGB / IR / EVENT inputs are not the same recording (they may differ by at most 2 s) |
 | `CUDA out of memory` | Close other GPU programs and run again; as a last resort `--device cpu` (slow) |
-| self-test FAIL `missing weight files` | Re-run INSTALL.bat (it copies the master's `weights\` and checks them against `checksums.txt`); in an install, check with `scripts\check_checkpoints.py` |
+| self-test FAIL `missing weight files` | Re-run INSTALL.bat (it copies the master's `weights\`, or downloads the files from the GitHub release when that folder is missing, and checks them against `checksums.txt`); in an install, check with `scripts\check_checkpoints.py` |
 
 More detail: [README_RUN.md](README_RUN.md) (Troubleshooting).

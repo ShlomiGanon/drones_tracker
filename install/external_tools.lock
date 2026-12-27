@@ -74,6 +74,6 @@ exe      = %USERPROFILE%\.local\bin\claude.exe
 # against overlay\repo\checksums.txt (SHA256 + size).
 # Asset name on the release = path from checksums.txt without "weights/", with "/" replaced by "__", e.g.
 #   weights/YOLOX_outputs/yolox_s_2_stream/best_ckpt.pth.tar -> YOLOX_outputs__yolox_s_2_stream__best_ckpt.pth.tar
-# Set base_url to your GitHub release (fallback is optional, e.g. a mirror with the same asset names).
-base_url = https://github.com/OWNER/REPO/releases/download/weights-v1
+# base_url = the public GitHub release that holds the 5 files (fallback is optional, e.g. a mirror with the same asset names).
+base_url = https://github.com/ShlomiGanon/drones_tracker/releases/download/weights-v1
 fallback =

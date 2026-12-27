@@ -114,7 +114,7 @@ Exactly those of the authors' `script\final_def.sh` / `final_stn.sh`: `--track_h
 | `REFUSED: durations differ …` | inputs are not the same recording; trim them to the same span first |
 | `the package path is not usable by the authors' code` | the authors' code replaces every `rgb` in the full path and OpenCV needs ASCII paths: move the package |
 | `--fp16 needs a CUDA GPU` | drop `--fp16` or fix the CUDA install (`setup.bat check`) |
-| `missing weight files` | re-run INSTALL.bat (copies the master's `weights\` into `repo\weights\` and checks the SHA256s); verify with `python scripts\check_checkpoints.py` |
+| `missing weight files` | re-run INSTALL.bat (copies the master's `weights\` into `repo\weights\`, or downloads the files from the GitHub release, and checks the SHA256s); verify with `python scripts\check_checkpoints.py` |
 | `the tracker failed (exit code …)` | read `run_log.txt` in the output folder; staged frames are kept in `data\work\w<id>\` |
 | `CUDA out of memory` | close other GPU programs; as a last resort `--device cpu` |
 | `SETUP CHECK: PASS with warnings … torch build (cpu) differs …` | the CPU build of PyTorch is installed on a PC with a GPU: run `setup.bat` (without `check`) to switch |

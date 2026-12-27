@@ -7,5 +7,5 @@ call "%~dp0repo\run_video.bat" %*
 set "RC=%ERRORLEVEL%"
 echo.
 echo Results are in %~dp0data\output\
-echo Reminder: C: is wiped on reboot - run SAVE_RESULTS.bat before shutting down.
+echo If this PC clears C: at every restart, run SAVE_RESULTS.bat before shutting down.
 exit /b %RC%

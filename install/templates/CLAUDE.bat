@@ -15,5 +15,5 @@ REM folder before PATH). With it, "claude" always means %USERPROFILE%\.local\bin
 set "NoDefaultCurrentDirectoryInExePath=1"
 cd /d "%MMUAV_ROOT%"
 echo Claude Code needs a new login after every reboot.
-echo C: is wiped on reboot - run SAVE_RESULTS.bat before shutting down.
+echo If this PC clears C: at every restart, run SAVE_RESULTS.bat before shutting down.
 cmd /k ""%USERPROFILE%\.local\bin\claude.exe""

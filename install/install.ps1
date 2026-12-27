@@ -579,10 +579,10 @@ Log "How to run:     $script:Pkg\RUN_VIDEO.bat   (selection windows; or --help f
 Log "Save results:   $script:Pkg\SAVE_RESULTS.bat (copies data\output folders back to $script:Master\data\output)"
 if (Test-Path -LiteralPath (Join-Path $script:Pkg "CLAUDE.bat")) { Log "Claude Code:    $script:Pkg\CLAUDE.bat" }
 Log ""
-Log "C: is wiped on reboot - run SAVE_RESULTS.bat before shutting down." "Yellow"
+Log "If this PC clears C: at every restart, run SAVE_RESULTS.bat before shutting down." "Yellow"
 if ($wantClaude) { Log "Claude Code needs a new login after every reboot." "Yellow" }
 Save-LogToMaster
 if ($script:Interactive) {
-    [void](Show-Box ("Installation finished in {0:mm\:ss}.`n`nInstalled to: {1}`nRun: RUN_VIDEO.bat`n`nC: is wiped on reboot - run SAVE_RESULTS.bat before shutting down.{2}" -f $elapsed, $script:Pkg, $(if ($wantClaude) { "`nClaude Code needs a new login after every reboot." } else { "" })) "MM-UAV install")
+    [void](Show-Box ("Installation finished in {0:mm\:ss}.`n`nInstalled to: {1}`nRun: RUN_VIDEO.bat`n`nIf this PC clears C: at every restart, run SAVE_RESULTS.bat before shutting down.{2}" -f $elapsed, $script:Pkg, $(if ($wantClaude) { "`nClaude Code needs a new login after every reboot." } else { "" })) "MM-UAV install")
 }
 exit 0
