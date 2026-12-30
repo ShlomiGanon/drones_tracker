@@ -3,9 +3,9 @@
 rem ======================================================================
 rem  START.bat - the only file you need. Just double-click it.
 rem
-rem  The first time, it sets everything up (about 15-30 minutes).
-rem  After that, a window with big buttons opens. You never need to type
-rem  anything in this black window - it only shows what is happening.
+rem  A window with big buttons opens. The first time, click
+rem  "Install Dependencies" there (about 15-30 minutes). You never need to
+rem  type anything in this black window - it only shows what is happening.
 rem
 rem  How this file works: the few lines here start Windows PowerShell
 rem  (built into Windows), which then runs the rest of this same file.
@@ -35,10 +35,10 @@ exit /b %RC%
 # ==========================================================================
 #  Everything below is PowerShell. Plain-English summary:
 #    1. Check that the project folder is in a usable place.
-#    2. First time only: set up Python, the Microsoft Visual C++ files, the
-#       AI libraries, ffmpeg and the model files (each step is skipped when
-#       it is already done).
-#    3. Show the main window with buttons.
+#    2. Show the main window with buttons. It works on a PC without Python.
+#    3. "Install Dependencies" shows a checklist and installs what you choose.
+#       Nothing is installed without that choice.
+#    4. Every other button first checks that the parts it needs are there.
 # ==========================================================================
 
 $ErrorActionPreference = 'Stop'
@@ -63,7 +63,6 @@ $InputDir  = Join-Path $Root 'data\input'
 $OutputDir = Join-Path $Root 'data\output'
 $LogDir    = Join-Path $Root 'logs'
 $TokenFile = Join-Path $Root 'github_token.dat'
-$SetupDone = Join-Path $Venv 'setup_complete.txt'
 $ToolkitOk = Join-Path $EvalDir 'toolkit_ok.txt'
 $Readme    = Join-Path $Root 'README.md'
 $AppTitle  = 'Drone Tracker'
@@ -321,7 +320,7 @@ function Get-VerifiedDownload([string[]]$urls, [string]$file, [string]$sha256, [
         Say-Warn "the downloaded file did not pass the safety check (wrong fingerprint) - trying again"
         Remove-Item -LiteralPath $file -Force
     }
-    Stop-Friendly ("Could not download $what.`n`nPlease check your internet connection and try again with 'Check / Repair Setup'.")
+    Stop-Friendly "Could not download $what. Please check your internet connection."
 }
 
 # Git-style SHA-1 of a file (used to check the authors' code files).
@@ -397,23 +396,19 @@ function Get-PythonVersion([string]$exe) {
 }
 
 function Install-Python {
-    Say-Step 'Step 1 of 7: Python 3.10'
+    Say-Step 'Python 3.10'
     if ((Test-Path -LiteralPath $Py) -and ((Get-PythonVersion $Py) -eq '3.10')) {
         Say-Good 'the project already has its own Python environment (.venv)'
         return
     }
     $base = Find-Python310
     if (-not $base) {
-        $ok = Ask-YesNo ("This project needs Python 3.10, and it was not found on this PC.`n`n" +
-            "May I download the official Python 3.10 installer from python.org (about 28 MB) and install it?`n`n" +
-            "It is installed only for your Windows user. No administrator rights are needed.")
-        if (-not $ok) { Stop-Friendly "Setup was stopped because Python 3.10 is needed.`n`nYou can install Python 3.10 yourself from python.org, or run 'Check / Repair Setup' again and click Yes." }
         $exe = Join-Path $Downloads 'python-3.10.11-amd64.exe'
         Get-VerifiedDownload @($Config['python_url']) $exe $Config['python_sha256'].ToUpper() 'the Python 3.10 installer'
         Say '  Installing Python 3.10 (this takes 1-3 minutes, no windows will open) ...'
         $p = Start-Process -FilePath $exe -ArgumentList '/quiet InstallAllUsers=0 PrependPath=0 Include_test=0 Include_doc=0 Include_launcher=0 Shortcuts=0 AssociateFiles=0' -Wait -PassThru
         $base = Find-Python310
-        if (-not $base) { Stop-Friendly ("Python 3.10 could not be installed (installer code $($p.ExitCode)).`n`nPlease install Python 3.10 from python.org yourself, then click 'Check / Repair Setup'.") }
+        if (-not $base) { Stop-Friendly "The Python installer did not finish (code $($p.ExitCode)). You can also install Python 3.10 from python.org yourself." }
         Remove-Item -LiteralPath $exe -Force -ErrorAction SilentlyContinue
     }
     Say-Good "found Python 3.10: $base"
@@ -436,39 +431,33 @@ function Test-VcRuntime {
 }
 
 function Install-VcRuntime {
-    Say-Step 'Step 2 of 7: Microsoft Visual C++ runtime'
+    Say-Step 'Microsoft Visual C++ runtime'
     if (Test-VcRuntime) { Say-Good 'it is already installed on this PC'; return }
-    $ok = Ask-OkCancel ("The AI libraries need the Microsoft Visual C++ runtime, and it is missing on this PC.`n`n" +
-        "I will download the official installer from Microsoft (about 25 MB) and start it.`n`n" +
-        "Windows will ask for permission: please click Yes.`nThis is the only step that needs administrator rights.")
-    if (-not $ok) { Stop-Friendly "Setup was stopped because the Microsoft Visual C++ runtime is needed.`n`nClick 'Check / Repair Setup' to continue later." }
     $exe = Join-Path $Downloads 'vc_redist.x64.exe'
     New-Item -ItemType Directory -Force -Path $Downloads | Out-Null
     $rc = Invoke-Live $Curl @('-L', '--fail', '--retry', '3', '--retry-delay', '5', '--progress-bar', '-o', $exe, $Config['vcredist_url'])
-    if ($rc -ne 0 -or -not (Test-Path -LiteralPath $exe)) { Stop-Friendly "Could not download the Microsoft Visual C++ runtime.`n`nPlease check your internet connection, then click 'Check / Repair Setup'." }
+    if ($rc -ne 0 -or -not (Test-Path -LiteralPath $exe)) { Stop-Friendly 'Could not download it from Microsoft. Please check your internet connection.' }
     # Microsoft updates this file, so its digital signature is checked instead of a fixed fingerprint.
     $sig = Get-AuthenticodeSignature -LiteralPath $exe
     if ($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Subject -notmatch 'O=Microsoft Corporation') {
         Remove-Item -LiteralPath $exe -Force
-        Stop-Friendly "The downloaded Visual C++ installer is not signed by Microsoft, so it was deleted.`n`nPlease try again later with 'Check / Repair Setup'."
+        Stop-Friendly 'The downloaded installer is not signed by Microsoft, so it was deleted.'
     }
     Say '  Installing it (about one minute) ...'
     $code = -1
     try { $code = (Start-Process -FilePath $exe -ArgumentList '/install /passive /norestart' -Verb RunAs -Wait -PassThru).ExitCode }
     catch { Say-Warn 'Windows did not start the installer (permission was not given)' }
     if (-not (Test-VcRuntime)) {
-        Stop-Friendly ("The Microsoft Visual C++ runtime was not installed (code $code).`n`n" +
-            "Please click 'Check / Repair Setup' and answer Yes when Windows asks for permission.`n" +
-            "If you have no administrator rights, ask the person who manages this PC to install it.")
+        Stop-Friendly "It was not installed (code $code). Windows asks for permission: answer Yes, or ask the person who manages this PC."
     }
     Remove-Item -LiteralPath $exe -Force -ErrorAction SilentlyContinue
     Say-Good 'Visual C++ runtime installed'
-    if ($code -eq 3010) { Say-Warn 'Windows wants a restart. If the final test fails, restart the PC and open START.bat again.' }
+    if ($code -eq 3010) { Say-Warn 'Windows wants a restart. If the test run fails, restart the PC.' }
 }
 
 # ---- PyTorch + other packages
-function Install-Packages([bool]$force) {
-    Say-Step 'Step 3 of 7: AI libraries and other Python packages'
+function Install-Packages {
+    Say-Step 'AI libraries and other Python packages'
     [void](Invoke-Logged $Py @((Join-Path $Repo 'scripts\detect_gpu.py')))
     $build = Get-ProgramOutput $Py @((Join-Path $Repo 'scripts\detect_gpu.py'), '--variant')
     if ($build -notin 'cpu', 'cu118', 'cu121', 'cu124', 'cu128') { $build = 'cpu' }
@@ -476,10 +465,10 @@ function Install-Packages([bool]$force) {
     if (-not $installed) { $installed = 'none' }
     if ($build -eq 'cpu') { Say-Warn 'no NVIDIA graphics card found - the tracker will work, but slowly' }
 
-    $importsOk = ($null -ne (Get-ProgramOutput $Py @('-c', 'import torch, torchvision, cv2, numpy, scipy, lap, filterpy, loguru, thop, pycocotools, matplotlib, tabulate, tqdm, PIL; print(1)')))
-    if ($importsOk -and $installed -eq $build -and -not $force) {
+    $importsOk = ($null -ne (Get-ProgramOutput $Py @('-c', 'import torch, torchvision, cv2, numpy, scipy, lap, loguru, thop, pycocotools, matplotlib, tabulate, tqdm, PIL; print(1)')))
+    if ($importsOk -and $installed -eq $build -and (Test-Requirements 'requirements.txt')) {
         Say-Good "all packages are installed (PyTorch build: $build)"
-        return $build
+        return
     }
 
     if ($installed -ne 'none' -and $installed -ne $build) {
@@ -497,22 +486,36 @@ function Install-Packages([bool]$force) {
         Say-Warn 'the first try failed - trying once more'
         $rc = Invoke-Live $Py $pipArgs
     }
-    if ($rc -ne 0) { Stop-Friendly "Installing the Python packages failed.`n`nThis is usually a short internet problem or a full disk. Please check both, then click 'Check / Repair Setup'." }
-    [void](Invoke-Logged $Py @('-c', "import torch; print('PyTorch', torch.__version__, '- graphics card (CUDA) available:', torch.cuda.is_available())"))
+    if ($rc -ne 0) { Stop-Friendly 'Installing the packages failed. This is usually a short internet problem or a full disk.' }
+    $rc = Invoke-Logged $Py @('-c', "import torch; print('PyTorch', torch.__version__, '- graphics card (CUDA) available:', torch.cuda.is_available())")
+    if ($rc -ne 0) { Stop-Friendly 'PyTorch was installed but does not start. The Microsoft Visual C++ runtime may be missing.' }
     Say-Good 'packages installed'
-    return $build
+}
+
+# Are all packages of this list installed in .venv, in the right versions? (fast: nothing is loaded)
+function Test-Requirements([string]$file) {
+    return ($null -ne (Get-ProgramOutput $Py @((Join-Path $Root 'setup\check_packages.py'), (Join-Path $Root $file))))
+}
+
+# ---- filterpy: only the OC-SORT tracker of the comparison uses it
+function Install-Filterpy {
+    Say-Step 'filterpy (for the comparison of the trackers)'
+    $rc = Invoke-Live $Py @('-m', 'pip', 'install', '--no-input', '-r', (Join-Path $Root 'requirements-experiments.txt'))
+    if ($rc -ne 0) { Stop-Friendly 'Installing filterpy failed. Please check your internet connection.' }
+    Say-Good 'filterpy installed'
 }
 
 # ---- ffmpeg
-function Install-Ffmpeg {
-    Say-Step 'Step 4 of 7: ffmpeg (video tool)'
-    if ((Test-Path -LiteralPath (Join-Path $FfmpegDir 'ffmpeg.exe')) -and (Test-Path -LiteralPath (Join-Path $FfmpegDir 'ffprobe.exe'))) {
-        Say-Good 'ffmpeg is ready (tools\ffmpeg)'
-        return
+function Test-Ffmpeg {
+    foreach ($e in 'ffmpeg.exe', 'ffprobe.exe') {
+        if (-not (Test-Path -LiteralPath (Join-Path $FfmpegDir $e)) -and -not (Get-Command $e -ErrorAction SilentlyContinue)) { return $false }
     }
-    $a = Get-Command ffmpeg.exe -ErrorAction SilentlyContinue
-    $b = Get-Command ffprobe.exe -ErrorAction SilentlyContinue
-    if ($a -and $b) { Say-Good "ffmpeg is already installed on this PC: $($a.Source)"; return }
+    return $true
+}
+
+function Install-Ffmpeg {
+    Say-Step 'ffmpeg (video tool)'
+    if (Test-Ffmpeg) { Say-Good 'ffmpeg is already installed'; return }
     $zip = Join-Path $Downloads 'ffmpeg.zip'
     Get-VerifiedDownload @($Config['ffmpeg_url'], $Config['ffmpeg_fallback']) $zip $Config['ffmpeg_sha256'].ToUpper() 'ffmpeg (about 115 MB)'
     $tmp = Join-Path $Downloads 'ffmpeg_unpacked'
@@ -695,7 +698,7 @@ function Get-WeightsFromAuthors {
 }
 
 function Install-Weights {
-    Say-Step 'Step 5 of 7: Model files (about 445 MB)'
+    Say-Step 'Model files (about 445 MB)'
     $all = Get-WeightList
     Say '  Checking the model files that are already here ...'
     $missing = @($all | Where-Object { -not (Test-WeightFile $_) })
@@ -714,20 +717,19 @@ function Install-Weights {
         Say ('  Choice: ' + $how)
         if ($how -eq 'Yes') {
             if (Get-WeightsFromAuthors) { Say-Good 'all model files are ready'; return }
-            Stop-Friendly "The model files are not complete, so the tracker cannot run yet.`n`nClick 'Check / Repair Setup' to continue later."
+            Stop-Friendly 'The model files are not complete yet.'
         }
         if ($how -eq 'No') { $access = Get-WorkingToken }
     }
     if (-not $access) {
-        Stop-Friendly ("The model files were not downloaded, so the tracker cannot run yet.`n`n" +
-            "Click 'Check / Repair Setup' to try again.`nSee 'Getting the model files' in README.md.")
+        Stop-Friendly "The model files were not downloaded. See 'Getting the model files' in README.md."
     }
     $assets = @($access.Release.assets)
     $n = 0
     foreach ($w in $missing) {
         $n++
         $asset = $assets | Where-Object { $_.name -eq $w.Asset } | Select-Object -First 1
-        if (-not $asset) { Stop-Friendly ("The GitHub release '$($Config['weights_release_tag'])' does not contain the file '$($w.Asset)'.`n`nPlease tell the project owner (see 'For the project owner' in README.md).") }
+        if (-not $asset) { Stop-Friendly "The GitHub release '$($Config['weights_release_tag'])' does not contain the file '$($w.Asset)'. Please tell the project owner." }
         New-Item -ItemType Directory -Force -Path (Split-Path $w.Path -Parent) | Out-Null
         $part = $w.Path + '.part'
         $done = $false
@@ -745,24 +747,25 @@ function Install-Weights {
             if (Test-WeightFile $w) { $done = $true; Say-Good "$($w.Asset) downloaded and checked" }
             else { Say-Warn 'the file did not pass the safety check (wrong size or fingerprint)'; Remove-Item -LiteralPath $w.Path -Force }
         }
-        if (-not $done) { Stop-Friendly ("Could not download the model file '$($w.Asset)'.`n`nPlease check your internet connection, then click 'Check / Repair Setup' to try again.") }
+        if (-not $done) { Stop-Friendly "Could not download the model file '$($w.Asset)'. Please check your internet connection." }
     }
     Say-Good 'all model files are ready'
 }
 
 # ---- Optional evaluation toolkit (public code from the paper's authors)
 function Install-Toolkit {
-    if (Test-Path -LiteralPath $ToolkitOk) { Say-Good 'the evaluation toolkit is ready'; return $true }
+    Say-Step 'Evaluation toolkit'
+    if (Test-Path -LiteralPath $ToolkitOk) { Say-Good 'the evaluation toolkit is ready'; return }
     $zip = Join-Path $Downloads 'toolkit.zip'
     Say '  Downloading the evaluation toolkit (public code from the paper''s authors) ...'
     New-Item -ItemType Directory -Force -Path $Downloads | Out-Null
     $rc = Invoke-Live $Curl @('-L', '--fail', '--retry', '3', '--retry-delay', '5', '--progress-bar', '-o', $zip, $Config['toolkit_url'])
-    if ($rc -ne 0) { Show-Error "The evaluation toolkit could not be downloaded.`n`nPlease check your internet connection and try again."; return $false }
+    if ($rc -ne 0) { Stop-Friendly 'The evaluation toolkit could not be downloaded. Please check your internet connection.' }
     $tmp = Join-Path $Downloads 'toolkit_unpacked'
     if (Test-Path -LiteralPath $tmp) { Remove-Item -LiteralPath $tmp -Recurse -Force }
     New-Item -ItemType Directory -Force -Path $tmp | Out-Null
     Say '  Unpacking ...'
-    if ((Invoke-Logged $Tar @('-xf', $zip, '-C', $tmp)) -ne 0) { Show-Error 'Could not unpack the evaluation toolkit. See the log.'; return $false }
+    if ((Invoke-Logged $Tar @('-xf', $zip, '-C', $tmp)) -ne 0) { Stop-Friendly 'Could not unpack the evaluation toolkit. See the log.' }
     $top = Get-ChildItem -LiteralPath $tmp -Directory | Select-Object -First 1
     New-Item -ItemType Directory -Force -Path $EvalDir | Out-Null
     foreach ($item in Get-ChildItem -LiteralPath $top.FullName -Force) {
@@ -782,19 +785,35 @@ function Install-Toolkit {
         $count++
         if (-not (Test-Path -LiteralPath $f -PathType Leaf) -or (Get-BlobSha1 $f) -ne $want) { $bad++ }
     }
-    if ($bad -gt 0) { Show-Error "$bad of $count toolkit files did not pass the safety check.`n`nPlease try again later."; return $false }
+    if ($bad -gt 0) { Stop-Friendly "$bad of $count toolkit files did not pass the safety check. Please try again later." }
     Set-Content -LiteralPath $ToolkitOk -Encoding ASCII -Value "toolkit commit $($Config['toolkit_commit']) - $count files checked on $(Get-Date -Format 'yyyy-MM-dd HH:mm')"
     Say-Good "evaluation toolkit installed and checked ($count files)"
-    return $true
 }
 
-# ---- Final test
+# ---- Claude Code (optional AI assistant)
+function Find-Claude {
+    $claude = Join-Path $env:USERPROFILE '.local\bin\claude.exe'
+    if (Test-Path -LiteralPath $claude) { return $claude }
+    $c = Get-Command claude.exe -ErrorAction SilentlyContinue
+    if ($c) { return $c.Source }
+    return $null
+}
+
+function Install-Claude {
+    Say-Step 'Claude Code'
+    if (Find-Claude) { Say-Good 'Claude Code is already installed'; return }
+    $rc = Invoke-Live (Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe') @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', '& ([scriptblock]::Create((Invoke-RestMethod https://claude.ai/install.ps1))) stable')
+    if (-not (Find-Claude)) { Stop-Friendly "The installer of Claude Code did not finish (code $rc). See also https://claude.com/claude-code" }
+    Say-Good 'Claude Code installed'
+}
+
+# ---- Test run after an installation
 function Test-Installation {
-    Say-Step 'Step 7 of 7: Final test'
+    Say-Step 'Test run'
     New-Item -ItemType Directory -Force -Path $InputDir, $OutputDir | Out-Null
     Say '  Test 1: loading the AI models ...'
     $rc = Invoke-Logged $Py @('-X', 'utf8', (Join-Path $Repo 'scripts\selftest.py'), '--variant', 'both')
-    if ($rc -ne 0) { Stop-Friendly 'The self-test failed. The details are in the black window and in the logs folder.' }
+    if ($rc -ne 0) { Stop-Friendly 'The AI models could not be loaded.' }
     Say '  Test 2: tracking a tiny made-up video ...'
     $testDir = Join-Path $OutputDir 'setup_test'
     if (Test-Path -LiteralPath $testDir) { Remove-Item -LiteralPath $testDir -Recurse -Force }
@@ -802,80 +821,196 @@ function Test-Installation {
     $video = Join-Path $testDir 'test_video.mp4'
     $rc = Invoke-Logged $Py @((Join-Path $Repo 'scripts\make_test_video.py'), $video, '--seconds', '2')
     if ($rc -eq 0) { $rc = Invoke-Logged $Py @('-X', 'utf8', (Join-Path $Repo 'scripts\run_video.py'), '--rgb', $video, '--output-root', $testDir) }
-    if ($rc -ne 0) { Stop-Friendly 'The test tracking run failed. The details are in the black window and in the logs folder.' }
+    if ($rc -ne 0) { Stop-Friendly 'Tracking a tiny test video failed.' }
     Say-Good 'both tests passed'
 }
 
-# ---- The whole setup
-function Invoke-Setup([bool]$repair) {
-    $firstTime = -not (Test-Path -LiteralPath $SetupDone)
-    if ($firstTime -and -not $repair) {
-        $msg = ("Welcome to the Drone Tracker!`n`n" +
-            "Before the first use, this PC needs a one-time setup:`n" +
-            "  - Python 3.10 (if it is missing)`n" +
-            "  - the Microsoft Visual C++ runtime (if it is missing)`n" +
-            "  - the AI libraries (PyTorch) and other packages`n" +
-            "  - ffmpeg (a video tool), if it is missing`n" +
-            "  - the 5 model files, if they are missing`n`n" +
-            "It takes about 15-30 minutes and downloads about 3-4 GB.`n" +
-            "You need about 12 GB of free disk space.`n`n" +
-            "You will be asked a few questions, most of them in the first minutes.`n" +
-            "You can watch the progress in the black window. Click OK to start.")
-        if (-not (Ask-OkCancel $msg)) { Say 'Setup cancelled.'; return $false }
+# ==========================================================================
+#  The parts that can be installed, and what each button needs
+# ==========================================================================
+# Required = tracking drones in a video needs it. Needs = other parts that must be there first.
+$Parts = @(
+    [pscustomobject]@{ Id = 'python'; Name = 'Python 3.10'; Required = $true; Needs = @()
+        What = 'Runs the program (28 MB). Installed only for your Windows user.'
+        Test = { (Test-Path -LiteralPath $Py) -and ((Get-PythonVersion $Py) -eq '3.10') }; Install = { Install-Python } }
+    [pscustomobject]@{ Id = 'vcredist'; Name = 'Microsoft Visual C++ runtime'; Required = $true; Needs = @()
+        What = 'Windows files that PyTorch needs (25 MB). Windows asks for administrator permission.'
+        Test = { Test-VcRuntime }; Install = { Install-VcRuntime } }
+    [pscustomobject]@{ Id = 'packages'; Name = 'PyTorch and the Python packages'; Required = $true; Needs = @('python', 'vcredist')
+        What = 'The AI library for your graphics card and the other packages. The longest step (up to 3.3 GB).'
+        Test = { Test-Requirements 'requirements.txt' }; Install = { Install-Packages } }
+    [pscustomobject]@{ Id = 'ffmpeg'; Name = 'ffmpeg'; Required = $true; Needs = @()
+        What = 'Reads and writes the videos (115 MB).'
+        Test = { Test-Ffmpeg }; Install = { Install-Ffmpeg } }
+    [pscustomobject]@{ Id = 'weights'; Name = 'Model files'; Required = $true; Needs = @()
+        What = 'The trained detector and tracker, 5 files (445 MB).'
+        Test = { @(Get-WeightList | Where-Object { -not (Test-Path -LiteralPath $_.Path) -or (Get-Item -LiteralPath $_.Path).Length -ne $_.Size }).Count -eq 0 }
+        Install = { Install-Weights } }
+    [pscustomobject]@{ Id = 'toolkit'; Name = 'Evaluation toolkit'; Required = $false; Needs = @()
+        What = 'The official MM-UAV answers (130 MB), for "Score Results" and "Repeat the Experiments".'
+        Test = { Test-Path -LiteralPath $ToolkitOk }; Install = { Install-Toolkit } }
+    [pscustomobject]@{ Id = 'filterpy'; Name = 'filterpy'; Required = $false; Needs = @('python')
+        What = 'A Python package of the OC-SORT tracker, for "Repeat the Experiments".'
+        Test = { Test-Requirements 'requirements-experiments.txt' }; Install = { Install-Filterpy } }
+    [pscustomobject]@{ Id = 'claude'; Name = 'Claude Code'; Required = $false; Needs = @()
+        What = 'An AI assistant that can explain this project. Needs a Claude account.'
+        Test = { $null -ne (Find-Claude) }; Install = { Install-Claude } }
+)
+$Tracking = @('python', 'vcredist', 'packages', 'ffmpeg', 'weights')
+$Actions = @{
+    track       = @{ Title = 'Track Drones in a Video'; Needs = $Tracking }
+    results     = @{ Title = 'Open Results Folder'; Needs = @() }
+    install     = @{ Title = 'Install Dependencies'; Needs = @() }
+    claude      = @{ Title = 'Open Claude Code'; Needs = @('claude') }
+    mmuav       = @{ Title = 'Run MMA-SORT'; Needs = $Tracking }
+    systems     = @{ Title = 'Run with Selected Systems'; Needs = $Tracking }
+    experiments = @{ Title = 'Repeat the Experiments'; Needs = $Tracking + @('toolkit', 'filterpy') }
+    score       = @{ Title = 'Score Results'; Needs = @('python', 'vcredist', 'packages', 'toolkit') }
+}
+
+function Get-Part([string]$id) { return ($Parts | Where-Object { $_.Id -eq $id }) }
+function Test-Part($part) { try { return [bool](& $part.Test) } catch { return $false } }
+function Get-Missing($ids) { return @($ids | ForEach-Object { Get-Part $_ } | Where-Object { -not (Test-Part $_) }) }
+
+# Before a button starts its work: is everything there that this button needs? Never installs anything.
+function Confirm-Dependencies([string]$action) {
+    $missing = @(Get-Missing $Actions[$action].Needs)
+    if ($missing.Count -eq 0) { return $true }
+    $names = ($missing | ForEach-Object { '    ' + $_.Name }) -join "`n"
+    Say ("  '$($Actions[$action].Title)' did not start. Missing: " + (($missing | ForEach-Object { $_.Name }) -join ', ')) 'Yellow'
+    Show-Error ("'$($Actions[$action].Title)' cannot start, because this is missing:`n`n$names`n`n" +
+        "Nothing was installed. To add it, click 'Install Dependencies' in the menu, tick it there and click Install.")
+    return $false
+}
+
+# The checklist. $ticked: the ids that are ticked at the start. Returns the chosen ids, or $null on Cancel.
+function Show-Checklist($ticked) {
+    $f = New-Object System.Windows.Forms.Form
+    $f.Text = 'Install Dependencies'
+    $f.StartPosition = 'CenterScreen'
+    $f.TopMost = $true
+    $f.FormBorderStyle = 'FixedDialog'
+    $f.MaximizeBox = $false
+    $f.MinimizeBox = $false
+    $f.Font = New-Object System.Drawing.Font('Segoe UI', 10)
+    $f.BackColor = [System.Drawing.Color]::White
+    $bold = New-Object System.Drawing.Font('Segoe UI', 10, [System.Drawing.FontStyle]::Bold)
+    $small = New-Object System.Drawing.Font('Segoe UI', 9)
+    $panel = New-Object System.Windows.Forms.Panel
+    $panel.AutoScroll = $true
+    $f.Controls.Add($panel)
+    $y = 12
+    foreach ($group in @(@($true, 'Required - tracking drones in a video needs all of these'), @($false, 'Optional - not required for tracking'))) {
+        $h = New-Object System.Windows.Forms.Label
+        $h.Text = $group[1]
+        $h.Font = $bold
+        $h.ForeColor = [System.Drawing.Color]::DimGray
+        $h.SetBounds(20, $y, 640, 24)
+        $panel.Controls.Add($h)
+        $y += 28
+        foreach ($p in ($Parts | Where-Object { $_.Required -eq $group[0] })) {
+            $c = New-Object System.Windows.Forms.CheckBox
+            $c.Text = $p.Name
+            if (-not $p.Required) { $c.Text += '  (optional)' }
+            $c.Tag = $p.Id
+            $c.Font = $bold
+            $c.Checked = ($ticked -contains $p.Id)
+            $c.SetBounds(24, $y, 440, 24)
+            $s = New-Object System.Windows.Forms.Label
+            $s.TextAlign = 'MiddleRight'
+            if (Test-Part $p) { $s.Text = 'installed'; $s.ForeColor = [System.Drawing.Color]::DarkGreen }
+            else { $s.Text = 'not installed'; $s.ForeColor = [System.Drawing.Color]::DarkRed }
+            $s.SetBounds(480, $y, 180, 24)
+            $d = New-Object System.Windows.Forms.Label
+            $d.Text = $p.What
+            $d.Font = $small
+            $d.SetBounds(42, ($y + 24), 625, 20)
+            $panel.Controls.AddRange(@($c, $s, $d))
+            $y += 50
+        }
+        $y += 6
     }
-    Say-Step 'Checking this PC'
+    $height = [math]::Min($y + 4, [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea.Height - 150)
+    $panel.SetBounds(0, 0, 700, $height)
+    $ok = New-Object System.Windows.Forms.Button
+    $ok.Text = 'Install'
+    $ok.DialogResult = [System.Windows.Forms.DialogResult]::OK
+    $ok.SetBounds(440, ($height + 12), 110, 36)
+    $cancel = New-Object System.Windows.Forms.Button
+    $cancel.Text = 'Cancel'
+    $cancel.DialogResult = [System.Windows.Forms.DialogResult]::Cancel
+    $cancel.SetBounds(560, ($height + 12), 110, 36)
+    $f.Controls.AddRange(@($ok, $cancel))
+    $f.AcceptButton = $ok
+    $f.CancelButton = $cancel
+    $f.ClientSize = New-Object System.Drawing.Size(700, ($height + 62))
+    $f.Add_Shown({ $this.Activate() })
     try {
-        $drive = New-Object System.IO.DriveInfo ($Root.Substring(0, 1))
-        $freeGb = [math]::Round($drive.AvailableFreeSpace / 1GB, 1)
-        Say "  Free disk space on $($drive.Name): $freeGb GB"
-        if (-not (Test-Path -LiteralPath $Py) -and $freeGb -lt 12) {
-            if (-not (Ask-YesNo "There is only $freeGb GB of free space on drive $($drive.Name), and the setup needs about 12 GB.`n`nContinue anyway?" $true)) { return $false }
+        if ($f.ShowDialog() -ne [System.Windows.Forms.DialogResult]::OK) { return $null }
+        return , @($panel.Controls | Where-Object { $_ -is [System.Windows.Forms.CheckBox] -and $_.Checked } | ForEach-Object { $_.Tag })
+    } finally { $f.Dispose() }
+}
+
+# The button "Install Dependencies": choose, confirm, install, report.
+function Invoke-Install {
+    $ids = @($Parts | Where-Object { $_.Required } | ForEach-Object { $_.Id })
+    while ($true) {
+        $ids = Show-Checklist $ids
+        if ($null -eq $ids) { Say '  Cancelled. Nothing was installed.'; return }
+        if ($ids.Count -eq 0) { Show-Info 'Nothing is ticked. Tick what you want to install, or click Cancel.'; continue }
+        $chosen = @($Parts | Where-Object { $ids -contains $_.Id })
+        $gaps = @()
+        foreach ($p in $chosen) {
+            foreach ($m in (Get-Missing @($p.Needs | Where-Object { $ids -notcontains $_ }))) { $gaps += "    $($p.Name) needs $($m.Name)" }
+        }
+        if ($gaps.Count) { Show-Error ("Please also tick what these need:`n`n" + ($gaps -join "`n")); continue }
+        $list = ($chosen | ForEach-Object { '    ' + $_.Name + $(if (Test-Part $_) { '  (already installed, will be checked)' }) }) -join "`n"
+        if (Ask-OkCancel ("These will be installed:`n`n$list`n`nThe first time this takes about 15-30 minutes and needs about 12 GB of disk space.`nThe progress is shown in the black window.`n`nStart now?")) { break }
+    }
+    Install-Chosen $chosen
+}
+
+function Install-Chosen($chosen) {
+    try {
+        $free = [math]::Round((New-Object System.IO.DriveInfo ($Root.Substring(0, 1))).AvailableFreeSpace / 1GB, 1)
+        Say "  Free disk space: $free GB"
+        if ($chosen.Id -contains 'packages' -and -not (Test-Part (Get-Part 'packages')) -and $free -lt 12) {
+            if (-not (Ask-YesNo "There is only $free GB of free disk space, and about 12 GB are needed.`n`nContinue anyway?" $true)) { return }
         }
     } catch { Say-Warn 'could not measure the free disk space (network folder?)' }
-    while ($true) {
-        try { [void](Invoke-WebRequest -Uri 'https://pypi.org/simple/pip/' -Method Head -UseBasicParsing -TimeoutSec 20); Say-Good 'internet connection works'; break }
-        catch {
-            if (-not (Ask-Retry "This PC does not seem to be connected to the internet.`n`nThe setup needs the internet to download files. Please check your connection, then click Retry.")) { return $false }
+    New-Item -ItemType Directory -Force -Path $Tools, $Downloads, $InputDir, $OutputDir | Out-Null
+    $good = @(); $bad = @()
+    foreach ($p in $chosen) {
+        $before = Test-Part $p
+        try {
+            $gap = @(Get-Missing $p.Needs)
+            if ($gap.Count) { Stop-Friendly ('Skipped, because this is missing: ' + (($gap | ForEach-Object { $_.Name }) -join ', ')) }
+            & $p.Install | Out-Null
+            if (-not (Test-Part $p)) { Stop-Friendly 'The installation ended, but the part is still not complete.' }
+            $good += "    $($p.Name)" + $(if ($before) { '  (was already installed)' })
+        } catch {
+            $m = $_.Exception.Message -replace '^FRIENDLY:', ''
+            Say "  FAILED: $($p.Name): $m" 'Red'
+            $bad += "    $($p.Name): $m"
         }
     }
-    New-Item -ItemType Directory -Force -Path $Tools, $Downloads, $InputDir, $OutputDir | Out-Null
-
-    Install-Python
-    Install-VcRuntime
-    $build = Install-Packages $repair
-    Install-Ffmpeg
-    Install-Weights
-
-    Say-Step 'Step 6 of 7: Optional evaluation toolkit'
-    if (Test-Path -LiteralPath $ToolkitOk) { Say-Good 'the evaluation toolkit is ready' }
-    elseif ($firstTime) {
-        $want = Ask-YesNo ("Optional: do you want to download the Evaluation Toolkit now?`n`n" +
-            "You only need it to SCORE results against the official MM-UAV test answers and to repeat the experiments (about 130 MB).`n" +
-            "If you just want to track drones in your own videos, click No.`n`n" +
-            "You can still get it later with the 'Score Results' button.") $true
-        if ($want) { [void](Install-Toolkit) } else { Say '  Skipped (you can get it later with the Score Results button).' }
-    } else { Say '  Not installed (optional - use the Score Results button to get it).' }
-
-    Test-Installation
-    Set-Content -LiteralPath $SetupDone -Encoding ASCII -Value @("setup completed $(Get-Date -Format 'yyyy-MM-dd HH:mm')", "pytorch build: $build")
-    if (Test-Path -LiteralPath $Downloads) { Remove-Item -LiteralPath $Downloads -Recurse -Force -ErrorAction SilentlyContinue }
-    Say ''
-    Say 'SETUP COMPLETE - everything works.' 'Green'
-    Show-Info "Setup is complete and everything works!`n`nClick 'Track Drones in a Video' in the main window to start."
-    return $true
+    # Everything for tracking is there: prove it with a tiny test video.
+    if (($chosen | Where-Object { $_.Required }) -and @(Get-Missing $Tracking).Count -eq 0) {
+        try { Test-Installation; $good += '    Test run with a tiny video: passed' }
+        catch { $bad += '    Test run: ' + ($_.Exception.Message -replace '^FRIENDLY:', '') }
+    }
+    Remove-Item -LiteralPath $Downloads -Recurse -Force -ErrorAction SilentlyContinue
+    $text = ''
+    if ($good.Count) { $text += "Installed and ready:`n`n" + ($good -join "`n") + "`n`n" }
+    if ($bad.Count) { $text += "Failed:`n`n" + ($bad -join "`n") + "`n`nThe details are in the black window and in the 'logs' folder. You can try again with 'Install Dependencies'." }
+    Say ("`n" + $text)
+    if ($bad.Count) { Show-Error $text } else { Show-Info $text.TrimEnd() }
 }
 
 # ==========================================================================
 #  Main window actions
 # ==========================================================================
-function Test-Ready {
-    if (Test-Path -LiteralPath $SetupDone) { return $true }
-    if (Ask-YesNo "The setup is not finished yet, so this cannot run.`n`nStart the setup now?") { return (Invoke-Setup $false) }
-    return $false
-}
-
 function Invoke-Track {
-    if (-not (Test-Ready)) { return }
     $rgb = Pick-File 'Step 1: choose the normal colour (RGB) video' $VideoFilter $InputDir
     if (-not $rgb) { return }
     $args2 = @('--rgb', $rgb)
@@ -910,14 +1045,6 @@ function Invoke-Track {
 }
 
 function Invoke-Score {
-    if (-not (Test-Ready)) { return }
-    if (-not (Test-Path -LiteralPath $ToolkitOk)) {
-        $ok = Ask-YesNo ("Scoring needs the optional Evaluation Toolkit, which is not downloaded yet.`n`n" +
-            "It contains the official MM-UAV test answers (about 130 MB on disk).`n`nDownload it now?")
-        if (-not $ok) { return }
-        Say-Step 'Evaluation toolkit'
-        if (-not (Install-Toolkit)) { return }
-    }
     $mode = Show-Message ("Scoring compares a tracking result with the official answers of the MM-UAV test set.`n" +
         "It only makes sense for videos that come from that test set.`n`n" +
         "Yes = score MY result file (tracks_....txt from a results folder)`n" +
@@ -942,23 +1069,7 @@ function Invoke-Score {
 }
 
 function Invoke-Claude {
-    $claude = Join-Path $env:USERPROFILE '.local\bin\claude.exe'
-    if (-not (Test-Path -LiteralPath $claude)) {
-        $c = Get-Command claude.exe -ErrorAction SilentlyContinue
-        if ($c) { $claude = $c.Source }
-    }
-    if (-not (Test-Path -LiteralPath $claude)) {
-        $ok = Ask-YesNo ("Claude Code is an AI assistant that works in a terminal window. It can explain this project, help you run it and fix problems.`n`n" +
-            "It needs a Claude account (you log in the first time you open it).`n`n" +
-            "Install it now with the official installer from claude.ai? (no administrator rights needed)") $true
-        if (-not $ok) { return }
-        Say-Step 'Installing Claude Code'
-        $rc = Invoke-Live (Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe') @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', '& ([scriptblock]::Create((Invoke-RestMethod https://claude.ai/install.ps1))) stable')
-        $claude = Join-Path $env:USERPROFILE '.local\bin\claude.exe'
-        if (-not (Test-Path -LiteralPath $claude)) { Show-Error "Claude Code could not be installed (code $rc).`n`nThe details are in the black window. You can also follow the instructions at https://claude.com/claude-code"; return }
-        Say-Good 'Claude Code installed'
-        if (-not (Ask-YesNo "Claude Code is installed.`n`nOpen it now in this project folder?")) { return }
-    }
+    $claude = Find-Claude
     Say '  Opening Claude Code in a new window ...'
     Start-Process -FilePath 'cmd.exe' -WorkingDirectory $Root -ArgumentList ('/k title Claude Code - Drone Tracker && "' + $claude + '"')
 }
@@ -1039,7 +1150,6 @@ function Show-SystemsForm($systems) {
 }
 
 function Invoke-Mmuav([bool]$choose) {
-    if (-not (Test-Ready)) { return }
     $base = @('-X', 'utf8', '-m', 'mmuav_eval.custom')
     $extra = @()
     Push-Location -LiteralPath $Root
@@ -1081,12 +1191,6 @@ function Invoke-Mmuav([bool]$choose) {
 
 # ---- MM-UAV: the tracker comparison and the ablation (the work is done by mmuav_eval\experiments.py)
 function Invoke-Experiments {
-    if (-not (Test-Ready)) { return }
-    if (-not (Test-Path -LiteralPath $ToolkitOk)) {
-        if (-not (Ask-YesNo "The experiments need the Evaluation Toolkit with the official test answers (about 130 MB).`n`nDownload it now?")) { return }
-        Say-Step 'Evaluation toolkit'
-        if (-not (Install-Toolkit)) { return }
-    }
     $seqs = Show-InputDialog 'Repeat the experiments' ("Which sequences of the MM-UAV test set?`n`n" +
         "Type one or more numbers with commas between them, for example  0335  or  0335,0408`n`n" +
         "Or type  40  for the first 40 sequences of our list, or  121  for the whole test set.") '0335'
@@ -1115,11 +1219,6 @@ function Invoke-Experiments {
     } finally { Pop-Location }
 }
 
-function Invoke-Repair {
-    $ok = Invoke-Setup $true
-    if (-not $ok) { Say '  The check did not finish.' }
-}
-
 function Show-MainMenu {
     $f = New-Object System.Windows.Forms.Form
     $f.Text = $AppTitle
@@ -1141,8 +1240,8 @@ function Show-MainMenu {
     $f.Controls.Add($title)
 
     $status = New-Object System.Windows.Forms.Label
-    if (Test-Path -LiteralPath $SetupDone) { $status.Text = 'Ready. What would you like to do?'; $status.ForeColor = [System.Drawing.Color]::DarkGreen }
-    else { $status.Text = 'Setup is not finished - click "Check / Repair Setup".'; $status.ForeColor = [System.Drawing.Color]::DarkRed }
+    if (@(Get-Missing $Actions['track'].Needs).Count -eq 0) { $status.Text = 'Ready. What would you like to do?'; $status.ForeColor = [System.Drawing.Color]::DarkGreen }
+    else { $status.Text = 'Before the first use, click "Install Dependencies".'; $status.ForeColor = [System.Drawing.Color]::DarkRed }
     $status.Font = New-Object System.Drawing.Font('Segoe UI', 10)
     $status.AutoSize = $false
     $status.TextAlign = 'MiddleCenter'
@@ -1154,8 +1253,8 @@ function Show-MainMenu {
         @('Your own videos', @(
             @('track',   'Track Drones in a Video', 'Choose a video. The drones get a box and an ID number.'),
             @('results', 'Open Results Folder', 'Open data\output in File Explorer.'),
-            @('claude',  'Install / Open Claude Code', 'An optional AI assistant that can explain this project.'),
-            @('repair',  'Check / Repair Setup', 'Run the setup steps again and fix what is missing.'))),
+            @('claude',  'Open Claude Code', 'An optional AI assistant that can explain this project.'),
+            @('install', 'Install Dependencies', 'See what is installed, and choose what to install.'))),
         @('MM-UAV test set (research)', @(
             @('mmuav',   'Run MMA-SORT', 'Run the tracker with all its parts on MM-UAV folders or videos.'),
             @('systems', 'Run with Selected Systems', 'The same, but you choose which parts are on.'),
@@ -1213,26 +1312,19 @@ try {
     Say "Log file:       $LogFile"
     Test-ProjectFolder
     Set-RunEnvironment
-    if (-not (Test-Path -LiteralPath $SetupDone)) {
-        try { [void](Invoke-Setup $false) }
-        catch {
-            $m = $_.Exception.Message
-            if ($m.StartsWith('FRIENDLY:')) { Show-Error $m.Substring(9) }
-            else { Say $_.ScriptStackTrace 'DarkGray'; Show-Error ("Something unexpected went wrong during setup:`n`n$m`n`nThe log file is:`n$LogFile") }
-        }
-    }
     while ($true) {
         $choice = Show-MainMenu
         Say ''
         Say ("Button clicked: " + $choice) 'DarkGray'
         if ($choice -eq 'exit') { break }
         try {
+            if (-not (Confirm-Dependencies $choice)) { continue }
             switch ($choice) {
                 'track'   { Invoke-Track }
                 'results' { New-Item -ItemType Directory -Force -Path $OutputDir | Out-Null; Start-Process explorer.exe -ArgumentList ('"' + $OutputDir + '"') }
                 'score'   { Invoke-Score }
                 'claude'  { Invoke-Claude }
-                'repair'  { Invoke-Repair }
+                'install' { Invoke-Install }
                 'mmuav'   { Invoke-Mmuav $false }
                 'systems' { Invoke-Mmuav $true }
                 'experiments' { Invoke-Experiments }

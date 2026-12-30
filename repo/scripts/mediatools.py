@@ -49,7 +49,7 @@ def ffprobe_exe():
 def require_ffmpeg():
     a, b = ffmpeg_exe(), ffprobe_exe()
     if not a or not b:
-        raise MediaError("ffmpeg/ffprobe not found. Run START.bat and click 'Check / Repair Setup' to install it.")
+        raise MediaError("ffmpeg/ffprobe not found. Click 'Install Dependencies' in the menu to add it.")
     return a, b
 
 

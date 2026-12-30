@@ -71,7 +71,7 @@ Staged frames (`data\work\w<id>\`) are deleted after a successful run, unless `-
 
 ## Command line (advanced)
 
-Run these from the project folder, after START.bat has finished the setup:
+Run these from the project folder, after the installation:
 
 ```bat
 .venv\Scripts\python.exe repo\scripts\run_video.py --rgb <path> [--ir <path>] [--event <video or folder>]
@@ -112,16 +112,16 @@ Exactly those of the authors' `script\final_def.sh` / `final_stn.sh`: `--track_h
 
 | Message | Cause / fix |
 |---|---|
-| `Setup is not finished` (main window) | click **Check / Repair Setup** in START.bat |
-| `ffmpeg/ffprobe not found` | click **Check / Repair Setup** in START.bat (it downloads ffmpeg into `tools\ffmpeg\`) |
+| `... cannot start, because this is missing` | click **Install Dependencies** in the main window and tick the missing parts |
+| `ffmpeg/ffprobe not found` | click **Install Dependencies** in START.bat (it downloads ffmpeg into `tools\ffmpeg\`) |
 | `ffprobe cannot read …` | the file is not a readable video; try converting it with ffmpeg |
 | `REFUSED: durations differ …` | inputs are not the same recording; trim them to the same span first |
 | `the package path is not usable by the authors' code` | the authors' code replaces every `rgb` in the full path and OpenCV needs ASCII paths: move the project to a simple folder such as `C:\drone-tracker` |
-| `--fp16 needs a CUDA GPU` | drop `--fp16` or fix the CUDA install (click **Check / Repair Setup** in START.bat) |
-| `missing weight files` | click **Check / Repair Setup** in START.bat (downloads the missing model files from the GitHub Release and checks their SHA256); verify with `.venv\Scripts\python.exe repo\scripts\check_checkpoints.py` |
+| `--fp16 needs a CUDA GPU` | drop `--fp16` or fix the CUDA install (click **Install Dependencies** in START.bat) |
+| `missing weight files` | click **Install Dependencies** in START.bat (downloads the missing model files from the GitHub Release and checks their SHA256); verify with `.venv\Scripts\python.exe repo\scripts\check_checkpoints.py` |
 | `the tracker failed (exit code …)` | read `run_log.txt` in the output folder; staged frames are kept in `data\work\w<id>\` |
 | `CUDA out of memory` | close other GPU programs; as a last resort `--device cpu` |
-| PyTorch says no GPU is available although the PC has an NVIDIA card | update the NVIDIA driver, then click **Check / Repair Setup** (START.bat picks the PyTorch build that matches the driver) |
+| PyTorch says no GPU is available although the PC has an NVIDIA card | update the NVIDIA driver, then click **Install Dependencies** (START.bat picks the PyTorch build that matches the driver) |
 | A dialog does not appear | it may be behind another window only if tkinter is unavailable; check the console; `.venv\Scripts\python.exe repo\scripts\pickers.py` shows the dialog method |
 
 Checks that can be run at any time (from `repo\`, with `..\.venv\Scripts\python.exe`):

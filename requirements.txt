@@ -1,5 +1,5 @@
 # Python packages used by the drone tracker (tested with Python 3.10 on Windows).
-# START.bat installs these for you. To install them by hand:
+# The button "Install Dependencies" in START.bat installs these. To install them by hand:
 #   .venv\Scripts\python.exe -m pip install -r requirements.txt
 #
 # PyTorch is NOT listed here, because the right version depends on your graphics card.
@@ -12,7 +12,6 @@ opencv-python==4.10.0.84
 loguru==0.7.2
 scipy==1.13.1
 lap==0.5.12
-filterpy==2.0.0
 Pillow==10.4.0
 thop==0.1.1.post2209072238
 tabulate==0.9.0
