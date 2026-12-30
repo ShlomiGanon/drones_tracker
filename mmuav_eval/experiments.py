@@ -65,7 +65,7 @@ def plan(a, names):
     missing = [n for n in names if not have_pictures(n)]
     frames = sum(expected_length(n) for n in names)
     lines = [f"Sequences: {len(names)} ({', '.join(names[:6])}{', ...' if len(names) > 6 else ''}), {frames} frames",
-             f"Pictures to download: {len(missing)} sequences" if missing else "The pictures are already here",
+             f"Pictures to download (needs the internet): {len(missing)} sequences" if missing else "The pictures are already here",
              "Comparison: MMA-SORT, BoT-SORT, OC-SORT and two extra rows"]
     if "ablation" in a.steps:
         lines.append("Ablation: 8 runs of MMA-SORT, each with one part switched off")
