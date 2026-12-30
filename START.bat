@@ -35,8 +35,9 @@ exit /b %RC%
 # ==========================================================================
 #  Everything below is PowerShell. Plain-English summary:
 #    1. Check that the project folder is in a usable place.
-#    2. First time only: set up Python, the AI libraries, ffmpeg and the
-#       model files (each step is skipped when it is already done).
+#    2. First time only: set up Python, the Microsoft Visual C++ files, the
+#       AI libraries, ffmpeg and the model files (each step is skipped when
+#       it is already done).
 #    3. Show the main window with buttons.
 # ==========================================================================
 
@@ -396,7 +397,7 @@ function Get-PythonVersion([string]$exe) {
 }
 
 function Install-Python {
-    Say-Step 'Step 1 of 6: Python 3.10'
+    Say-Step 'Step 1 of 7: Python 3.10'
     if ((Test-Path -LiteralPath $Py) -and ((Get-PythonVersion $Py) -eq '3.10')) {
         Say-Good 'the project already has its own Python environment (.venv)'
         return
@@ -426,9 +427,48 @@ function Install-Python {
     Say-Good 'Python environment created'
 }
 
+# ---- Microsoft Visual C++ runtime (PyTorch cannot start without it)
+function Test-VcRuntime {
+    foreach ($d in 'vcruntime140.dll', 'vcruntime140_1.dll', 'msvcp140.dll') {
+        if (-not (Test-Path -LiteralPath (Join-Path $env:SystemRoot "System32\$d"))) { return $false }
+    }
+    return $true
+}
+
+function Install-VcRuntime {
+    Say-Step 'Step 2 of 7: Microsoft Visual C++ runtime'
+    if (Test-VcRuntime) { Say-Good 'it is already installed on this PC'; return }
+    $ok = Ask-OkCancel ("The AI libraries need the Microsoft Visual C++ runtime, and it is missing on this PC.`n`n" +
+        "I will download the official installer from Microsoft (about 25 MB) and start it.`n`n" +
+        "Windows will ask for permission: please click Yes.`nThis is the only step that needs administrator rights.")
+    if (-not $ok) { Stop-Friendly "Setup was stopped because the Microsoft Visual C++ runtime is needed.`n`nClick 'Check / Repair Setup' to continue later." }
+    $exe = Join-Path $Downloads 'vc_redist.x64.exe'
+    New-Item -ItemType Directory -Force -Path $Downloads | Out-Null
+    $rc = Invoke-Live $Curl @('-L', '--fail', '--retry', '3', '--retry-delay', '5', '--progress-bar', '-o', $exe, $Config['vcredist_url'])
+    if ($rc -ne 0 -or -not (Test-Path -LiteralPath $exe)) { Stop-Friendly "Could not download the Microsoft Visual C++ runtime.`n`nPlease check your internet connection, then click 'Check / Repair Setup'." }
+    # Microsoft updates this file, so its digital signature is checked instead of a fixed fingerprint.
+    $sig = Get-AuthenticodeSignature -LiteralPath $exe
+    if ($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Subject -notmatch 'O=Microsoft Corporation') {
+        Remove-Item -LiteralPath $exe -Force
+        Stop-Friendly "The downloaded Visual C++ installer is not signed by Microsoft, so it was deleted.`n`nPlease try again later with 'Check / Repair Setup'."
+    }
+    Say '  Installing it (about one minute) ...'
+    $code = -1
+    try { $code = (Start-Process -FilePath $exe -ArgumentList '/install /passive /norestart' -Verb RunAs -Wait -PassThru).ExitCode }
+    catch { Say-Warn 'Windows did not start the installer (permission was not given)' }
+    if (-not (Test-VcRuntime)) {
+        Stop-Friendly ("The Microsoft Visual C++ runtime was not installed (code $code).`n`n" +
+            "Please click 'Check / Repair Setup' and answer Yes when Windows asks for permission.`n" +
+            "If you have no administrator rights, ask the person who manages this PC to install it.")
+    }
+    Remove-Item -LiteralPath $exe -Force -ErrorAction SilentlyContinue
+    Say-Good 'Visual C++ runtime installed'
+    if ($code -eq 3010) { Say-Warn 'Windows wants a restart. If the final test fails, restart the PC and open START.bat again.' }
+}
+
 # ---- PyTorch + other packages
 function Install-Packages([bool]$force) {
-    Say-Step 'Step 2 of 6: AI libraries and other Python packages'
+    Say-Step 'Step 3 of 7: AI libraries and other Python packages'
     [void](Invoke-Logged $Py @((Join-Path $Repo 'scripts\detect_gpu.py')))
     $build = Get-ProgramOutput $Py @((Join-Path $Repo 'scripts\detect_gpu.py'), '--variant')
     if ($build -notin 'cpu', 'cu118', 'cu121', 'cu124', 'cu128') { $build = 'cpu' }
@@ -436,7 +476,7 @@ function Install-Packages([bool]$force) {
     if (-not $installed) { $installed = 'none' }
     if ($build -eq 'cpu') { Say-Warn 'no NVIDIA graphics card found - the tracker will work, but slowly' }
 
-    $importsOk = ($null -ne (Get-ProgramOutput $Py @('-c', 'import torch, torchvision, cv2, numpy, scipy, lap, loguru, thop, pycocotools, matplotlib, tabulate, tqdm, PIL; print(1)')))
+    $importsOk = ($null -ne (Get-ProgramOutput $Py @('-c', 'import torch, torchvision, cv2, numpy, scipy, lap, filterpy, loguru, thop, pycocotools, matplotlib, tabulate, tqdm, PIL; print(1)')))
     if ($importsOk -and $installed -eq $build -and -not $force) {
         Say-Good "all packages are installed (PyTorch build: $build)"
         return $build
@@ -465,7 +505,7 @@ function Install-Packages([bool]$force) {
 
 # ---- ffmpeg
 function Install-Ffmpeg {
-    Say-Step 'Step 3 of 6: ffmpeg (video tool)'
+    Say-Step 'Step 4 of 7: ffmpeg (video tool)'
     if ((Test-Path -LiteralPath (Join-Path $FfmpegDir 'ffmpeg.exe')) -and (Test-Path -LiteralPath (Join-Path $FfmpegDir 'ffprobe.exe'))) {
         Say-Good 'ffmpeg is ready (tools\ffmpeg)'
         return
@@ -552,7 +592,7 @@ function Test-Token([string]$token) {
         0   { return @{ Ok = $false; Kind = 'net'; Why = "Could not reach GitHub.`n`nPlease check your internet connection." } }
         401 { return @{ Ok = $false; Kind = 'token'; Why = "GitHub did not accept this token.`n`nIt may be mistyped, cut off when copying, or expired.`nPlease make a new token (see 'Getting your GitHub token' in README.md) and paste it again." } }
         403 { return @{ Ok = $false; Kind = 'token'; Why = "GitHub refused the request.`n`nIf the project belongs to an organization, an owner may still need to approve your token.`nIt can also mean too many tries in a short time - wait a few minutes and try again." } }
-        404 { return @{ Ok = $false; Kind = 'token'; Why = "This token cannot see the project '$o/$r'.`n`nPlease check that:`n  - under 'Repository access' you chose 'Only select repositories' and picked $r`n  - under 'Permissions' you gave 'Contents' the access 'Read-only'`n  - the project owner has given your GitHub account access to the project" } }
+        404 { return @{ Ok = $false; Kind = 'token'; Why = "This token cannot see the project '$o/$r'.`n`nPlease check that:`n  - under 'Repository access' you chose 'Public repositories'`n  - the token has not expired" } }
         default { return @{ Ok = $false; Kind = 'net'; Why = "GitHub answered with an unexpected error (code $($repoAns.Status)). Please try again in a few minutes." } }
     }
     $relAns = Invoke-GitHub "/repos/$o/$r/releases/tags/$t" $token
@@ -655,7 +695,7 @@ function Get-WeightsFromAuthors {
 }
 
 function Install-Weights {
-    Say-Step 'Step 4 of 6: Model files (about 445 MB)'
+    Say-Step 'Step 5 of 7: Model files (about 445 MB)'
     $all = Get-WeightList
     Say '  Checking the model files that are already here ...'
     $missing = @($all | Where-Object { -not (Test-WeightFile $_) })
@@ -669,7 +709,7 @@ function Install-Weights {
     else {
         $how = Show-Message ("The $($missing.Count) missing model file(s) cannot be downloaded from GitHub without a login.`n`n" +
             "Yes = Get the files from the authors' page`n" +
-            "No = I have a token (private repository)`n" +
+            "No = I have a GitHub token`n" +
             "Cancel = stop here") 'Question' 'YesNoCancel'
         Say ('  Choice: ' + $how)
         if ($how -eq 'Yes') {
@@ -750,7 +790,7 @@ function Install-Toolkit {
 
 # ---- Final test
 function Test-Installation {
-    Say-Step 'Step 6 of 6: Final test'
+    Say-Step 'Step 7 of 7: Final test'
     New-Item -ItemType Directory -Force -Path $InputDir, $OutputDir | Out-Null
     Say '  Test 1: loading the AI models ...'
     $rc = Invoke-Logged $Py @('-X', 'utf8', (Join-Path $Repo 'scripts\selftest.py'), '--variant', 'both')
@@ -773,11 +813,13 @@ function Invoke-Setup([bool]$repair) {
         $msg = ("Welcome to the Drone Tracker!`n`n" +
             "Before the first use, this PC needs a one-time setup:`n" +
             "  - Python 3.10 (if it is missing)`n" +
+            "  - the Microsoft Visual C++ runtime (if it is missing)`n" +
             "  - the AI libraries (PyTorch) and other packages`n" +
             "  - ffmpeg (a video tool), if it is missing`n" +
             "  - the 5 model files, if they are missing`n`n" +
             "It takes about 15-30 minutes and downloads about 3-4 GB.`n" +
             "You need about 12 GB of free disk space.`n`n" +
+            "You will be asked a few questions, most of them in the first minutes.`n" +
             "You can watch the progress in the black window. Click OK to start.")
         if (-not (Ask-OkCancel $msg)) { Say 'Setup cancelled.'; return $false }
     }
@@ -799,15 +841,16 @@ function Invoke-Setup([bool]$repair) {
     New-Item -ItemType Directory -Force -Path $Tools, $Downloads, $InputDir, $OutputDir | Out-Null
 
     Install-Python
+    Install-VcRuntime
     $build = Install-Packages $repair
     Install-Ffmpeg
     Install-Weights
 
-    Say-Step 'Step 5 of 6: Optional evaluation toolkit'
+    Say-Step 'Step 6 of 7: Optional evaluation toolkit'
     if (Test-Path -LiteralPath $ToolkitOk) { Say-Good 'the evaluation toolkit is ready' }
     elseif ($firstTime) {
         $want = Ask-YesNo ("Optional: do you want to download the Evaluation Toolkit now?`n`n" +
-            "You only need it to SCORE results against the official MM-UAV test answers (about 130 MB).`n" +
+            "You only need it to SCORE results against the official MM-UAV test answers and to repeat the experiments (about 130 MB).`n" +
             "If you just want to track drones in your own videos, click No.`n`n" +
             "You can still get it later with the 'Score Results' button.") $true
         if ($want) { [void](Install-Toolkit) } else { Say '  Skipped (you can get it later with the Score Results button).' }
@@ -1036,6 +1079,42 @@ function Invoke-Mmuav([bool]$choose) {
     }
 }
 
+# ---- MM-UAV: the tracker comparison and the ablation (the work is done by mmuav_eval\experiments.py)
+function Invoke-Experiments {
+    if (-not (Test-Ready)) { return }
+    if (-not (Test-Path -LiteralPath $ToolkitOk)) {
+        if (-not (Ask-YesNo "The experiments need the Evaluation Toolkit with the official test answers (about 130 MB).`n`nDownload it now?")) { return }
+        Say-Step 'Evaluation toolkit'
+        if (-not (Install-Toolkit)) { return }
+    }
+    $seqs = Show-InputDialog 'Repeat the experiments' ("Which sequences of the MM-UAV test set?`n`n" +
+        "Type one or more numbers with commas between them, for example  0335  or  0335,0408`n`n" +
+        "Or type  40  for the first 40 sequences of our list, or  121  for the whole test set.") '0335'
+    if (-not $seqs) { return }
+    $what = Show-Message ("What do you want to run?`n`n" +
+        "Yes = everything: the comparison of the trackers and the ablation (8 runs)`n" +
+        "No = only the comparison of the trackers`n" +
+        "Cancel = go back") 'Question' 'YesNoCancel'
+    if ($what -eq 'Cancel') { return }
+    $steps = 'compare,ablation'; if ($what -eq 'No') { $steps = 'compare' }
+    $rest = @('--seqs', $seqs, '--steps', $steps)
+    $base = @('-u', '-X', 'utf8', '-m', 'mmuav_eval.experiments')
+    Push-Location -LiteralPath $Root
+    try {
+        [void](Invoke-Logged $Py ($base + @('plan', '--json') + $rest))
+        $plan = $null
+        try { $plan = ($script:LastLines | Where-Object { $_.StartsWith('{') } | Select-Object -Last 1) | ConvertFrom-Json } catch { }
+        if (-not $plan) { Show-Error 'The experiments could not be prepared. The details are in the black window.'; return }
+        if (-not $plan.ok) { Show-Error $plan.text; return }
+        if (-not (Ask-OkCancel ($plan.text + "`n`nIf you stop it, the same choice continues where it stopped.`n`nStart now?"))) { Say '  Cancelled.'; return }
+        Say-Step 'MM-UAV: repeating the experiments'
+        $rc = Invoke-Logged $Py ($base + @('run') + $rest)
+        $where = ($script:LastLines | Where-Object { $_.StartsWith('RESULTS=') } | Select-Object -Last 1) -replace '^RESULTS=', ''
+        if ($rc -ne 0 -or -not $where) { Show-Error "The experiments stopped with an error.`n`nThe details are in the black window and in the 'logs' folder. Finished parts are kept: click the button again to continue."; return }
+        if (Ask-YesNo "Finished!`n`nThe tables are in COMPARISON.md and ABLATION.md in:`n$where`n`nOpen this folder now?") { Start-Process explorer.exe -ArgumentList ('"' + $where + '"') }
+    } finally { Pop-Location }
+}
+
 function Invoke-Repair {
     $ok = Invoke-Setup $true
     if (-not $ok) { Say '  The check did not finish.' }
@@ -1050,7 +1129,7 @@ function Show-MainMenu {
     $f.MaximizeBox = $false
     $f.Font = New-Object System.Drawing.Font('Segoe UI', 11)
     $f.BackColor = [System.Drawing.Color]::White
-    $f.ClientSize = New-Object System.Drawing.Size(440, 652)
+    $f.ClientSize = New-Object System.Drawing.Size(780, 460)
     $f.Tag = 'exit'
 
     $title = New-Object System.Windows.Forms.Label
@@ -1058,7 +1137,7 @@ function Show-MainMenu {
     $title.Font = New-Object System.Drawing.Font('Segoe UI', 18, [System.Drawing.FontStyle]::Bold)
     $title.AutoSize = $false
     $title.TextAlign = 'MiddleCenter'
-    $title.SetBounds(20, 16, 400, 40)
+    $title.SetBounds(20, 14, 740, 40)
     $f.Controls.Add($title)
 
     $status = New-Object System.Windows.Forms.Label
@@ -1067,42 +1146,54 @@ function Show-MainMenu {
     $status.Font = New-Object System.Drawing.Font('Segoe UI', 10)
     $status.AutoSize = $false
     $status.TextAlign = 'MiddleCenter'
-    $status.SetBounds(20, 58, 400, 24)
+    $status.SetBounds(20, 54, 740, 24)
     $f.Controls.Add($status)
 
-    $items = @(
-        @('track',   'Track Drones in a Video'),
-        @('results', 'Open Results Folder'),
-        @('score',   'Score Results (Optional)'),
-        @('claude',  'Install / Open Claude Code'),
-        @('repair',  'Check / Repair Setup'),
-        @('mmuav',   'MM-UAV: Run MMA-SORT'),
-        @('systems', 'MM-UAV: Run with Selected Systems'),
-        @('exit',    'Exit')
+    # Two columns: everyday use on the left, the MM-UAV test set on the right.
+    $columns = @(
+        @('Your own videos', @(
+            @('track',   'Track Drones in a Video', 'Choose a video. The drones get a box and an ID number.'),
+            @('results', 'Open Results Folder', 'Open data\output in File Explorer.'),
+            @('claude',  'Install / Open Claude Code', 'An optional AI assistant that can explain this project.'),
+            @('repair',  'Check / Repair Setup', 'Run the setup steps again and fix what is missing.'))),
+        @('MM-UAV test set (research)', @(
+            @('mmuav',   'Run MMA-SORT', 'Run the tracker with all its parts on MM-UAV folders or videos.'),
+            @('systems', 'Run with Selected Systems', 'The same, but you choose which parts are on.'),
+            @('experiments', 'Repeat the Experiments', 'The comparison of the trackers and the ablation.'),
+            @('score',   'Score Results', 'Compare one result file with the official answers.')))
     )
-    # On a low screen the buttons go into two columns.
-    $two = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea.Height -lt 700
-    if ($two) {
-        $f.ClientSize = New-Object System.Drawing.Size(780, 388)
-        $title.Width = 740
-        $status.Width = 740
+    $tips = New-Object System.Windows.Forms.ToolTip
+    $click = { $form = $this.FindForm(); $form.Tag = $this.Tag; $form.Close() }
+    $x = 40
+    foreach ($col in $columns) {
+        $h = New-Object System.Windows.Forms.Label
+        $h.Text = $col[0]
+        $h.Font = New-Object System.Drawing.Font('Segoe UI', 10, [System.Drawing.FontStyle]::Bold)
+        $h.ForeColor = [System.Drawing.Color]::DimGray
+        $h.SetBounds($x, 94, 340, 24)
+        $f.Controls.Add($h)
+        $y = 122
+        foreach ($it in $col[1]) {
+            $b = New-Object System.Windows.Forms.Button
+            $b.Text = $it[1]
+            $b.Tag = $it[0]
+            $b.SetBounds($x, $y, 340, 52)
+            $b.Cursor = [System.Windows.Forms.Cursors]::Hand
+            if ($it[0] -eq 'track') { $b.Font = New-Object System.Drawing.Font('Segoe UI', 12, [System.Drawing.FontStyle]::Bold) }
+            $tips.SetToolTip($b, $it[2])
+            $b.Add_Click($click)
+            $f.Controls.Add($b)
+            $y += 64
+        }
+        $x += 360
     }
-    $y = 100
-    $n = 0
-    foreach ($it in $items) {
-        $b = New-Object System.Windows.Forms.Button
-        $b.Text = $it[1]
-        $b.Tag = $it[0]
-        $x = 50
-        if ($two) { $x = 40 + 360 * [math]::Floor($n / 4); $y = 100 + 66 * ($n % 4) }
-        $n++
-        $b.SetBounds($x, $y, 340, 52)
-        $b.Cursor = [System.Windows.Forms.Cursors]::Hand
-        if ($it[0] -eq 'track') { $b.Font = New-Object System.Drawing.Font('Segoe UI', 12, [System.Drawing.FontStyle]::Bold) }
-        $b.Add_Click({ $form = $this.FindForm(); $form.Tag = $this.Tag; $form.Close() })
-        $f.Controls.Add($b)
-        $y += 66
-    }
+    $b = New-Object System.Windows.Forms.Button
+    $b.Text = 'Exit'
+    $b.Tag = 'exit'
+    $b.SetBounds(300, 392, 180, 46)
+    $b.Cursor = [System.Windows.Forms.Cursors]::Hand
+    $b.Add_Click($click)
+    $f.Controls.Add($b)
     $f.Add_Shown({ $this.Activate() })
     [void]$f.ShowDialog()
     $choice = [string]$f.Tag
@@ -1144,6 +1235,7 @@ try {
                 'repair'  { Invoke-Repair }
                 'mmuav'   { Invoke-Mmuav $false }
                 'systems' { Invoke-Mmuav $true }
+                'experiments' { Invoke-Experiments }
             }
         } catch {
             $m = $_.Exception.Message
