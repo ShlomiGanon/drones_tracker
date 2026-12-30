@@ -105,6 +105,9 @@ def settings(a, names):
     import numpy
     import torch
     git = subprocess.run(["git", "-C", str(ROOT), "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip() if (ROOT / ".git").exists() else ""
+    version = ROOT / "version.txt"      # written by INSTALL.bat of the portable version
+    if not git and version.exists():
+        git = version.read_text(encoding="ascii").split()[1]
     path = a.out / "settings.json"
     old = json.loads(path.read_text(encoding="utf-8"))["starts"] if path.exists() else []
     write_json(path, {"sequences": names, "competitors": list(competitors().values()), "starts": [*old, {
