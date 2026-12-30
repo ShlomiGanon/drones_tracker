@@ -50,3 +50,6 @@ desktop.ini
 .vscode/
 .idea/
 .claude/settings.local.json
+
+# Pictures, detections and results of the experiments
+/data/experiments/

@@ -193,22 +193,26 @@ def _worker(work, jobs, events):
 
 
 def run(a):
-    names, every = fixed_list(a.first), fixed_list(121)
-    length = {n: expected_length(n) for n in every}
-    todo = [n for n in names if not finished(a.work, n)]
-    ready = sum(length[n] for n in every if finished(a.work, n))
+    return run_names(fixed_list(a.first), a.work, a.workers)
+
+
+def run_names(names, work, workers, on_done=None):
+    """Both runs on these sequences. on_done(name) is called after each finished one. Returns the unfinished ones."""
+    length = {n: expected_length(n) for n in names}
+    todo = [n for n in names if not finished(work, n)]
+    ready = sum(length[n] for n in names if finished(work, n))
     total, need = sum(length.values()), sum(length[n] for n in todo)
     print(f"{len(names) - len(todo)} of {len(names)} sequences are already finished", flush=True)
     if not todo:
-        return 0
+        return []
     ctx = mp.get_context("spawn")
-    jobs, events, k = ctx.Queue(), ctx.Queue(), min(a.workers, len(todo))
+    jobs, events, k = ctx.Queue(), ctx.Queue(), min(workers, len(todo))
     for n in todo + [None] * k:
         jobs.put(n)
-    procs = [ctx.Process(target=_worker, args=(a.work, jobs, events)) for _ in range(k)]
+    procs = [ctx.Process(target=_worker, args=(work, jobs, events)) for _ in range(k)]
     for p in procs:
         p.start()
-    start, part, whole, alive, failures, last = time.time(), {}, 0, k, [], 0
+    start, part, whole, alive, failures, last, shown = time.time(), {}, 0, k, [], 0, 0
     while alive:
         try:
             what, name, info = events.get(timeout=5)
@@ -223,6 +227,8 @@ def run(a):
             if what == "done":
                 whole += info
                 print(f"{time.strftime('%H:%M:%S')} {name} finished, {info} frames", flush=True)
+                if on_done:
+                    on_done(name)
             else:
                 failures.append(name)
                 print(f"FAILED {name}\n{info}", flush=True)
@@ -231,15 +237,18 @@ def run(a):
         if what == "done" or time.time() - last > 5:
             last, now = time.time(), whole + sum(part.values())
             speed = now / (last - start)
-            write_json(a.work / "progress_OGAA_ADFM.json", {
+            if 10 * now // max(need, 1) > shown and speed:
+                shown = 10 * now // need
+                print(f"OGAA OFF and ADFM OFF: {10 * shown}%, about {(need - now) / speed / 60:.0f} min left", flush=True)
+            write_json(work / "progress_OGAA_ADFM.json", {
                 "done": ready + now, "total": total, "percent": round(100 * (ready + now) / total, 1), "frames_per_second": round(speed, 1),
                 "seconds_left": round((total - ready - now) / speed) if speed else None, "stage_seconds_left": round((need - now) / speed) if speed else None,
-                "sequences_done": sum(finished(a.work, n) for n in every), "sequences": 121, "failures": failures, "time": time.strftime("%Y-%m-%d %H:%M:%S")})
+                "sequences_done": sum(finished(work, n) for n in names), "sequences": len(names), "failures": failures, "time": time.strftime("%Y-%m-%d %H:%M:%S")})
     for p in procs:
         p.join()
-    left = [n for n in names if not finished(a.work, n)]
+    left = [n for n in names if not finished(work, n)]
     print(f"{whole} frames in {time.time() - start:.0f} s ({whole / (time.time() - start):.1f} per second), unfinished: {left or 'none'}", flush=True)
-    return bool(left)
+    return left
 
 
 # ---------------------------------------------------------------- scores
@@ -372,7 +381,7 @@ def main():
     ap.add_argument("--workers", type=int, default=3)
     ap.add_argument("--seqs", default="0335,0408,0281")
     a = ap.parse_args()
-    return {"check": check, "fix": fix, "run": run, "score": score}[a.action](a)
+    return bool({"check": check, "fix": fix, "run": run, "score": score}[a.action](a))
 
 
 if __name__ == "__main__":

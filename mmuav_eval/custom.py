@@ -23,7 +23,7 @@ import traceback
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from .common import CAMERAS, LABEL_STEP, OUTPUTS, REPO, ROOT, WORK, write_json
+from .common import CAMERAS, LABEL_STEP, REPO, ROOT, WORK, write_json
 from .mmasort.systems import LOCKED, SWITCHES, SYSTEMS, Refused, label, resolve
 
 FOLDERS = {"rgb": "rgb_frame", "ir": "ir_frame", "event": "event_frame"}
@@ -47,11 +47,11 @@ class Item:
 
 
 def output_root():
-    return OUTPUTS if OUTPUTS.is_dir() else ROOT / "data" / "output"
+    return ROOT / "data" / "output"
 
 
 def temp_root():
-    d = WORK / "temp" if (WORK / "temp").is_dir() else ROOT / "data" / "work"
+    d = ROOT / "data" / "work"
     d.mkdir(parents=True, exist_ok=True)
     return d
 

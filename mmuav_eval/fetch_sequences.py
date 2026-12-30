@@ -89,6 +89,15 @@ def directory(src):
     return n, size, cd_disk, off
 
 
+def show(text, done, total, state={"last": -1}):
+    """One changing line in a window; in a log file one line for every 10%."""
+    if sys.stdout.isatty():
+        print(f"\r{text} ", end="" if done < total else "\n", flush=True)
+    elif 10 * done // total != state["last"]:
+        state["last"] = 10 * done // total
+        print(text, flush=True)
+
+
 def cache_directory(src, cache, workers):
     cache.mkdir(parents=True, exist_ok=True)
     n, size, disk, off = directory(src)
@@ -109,8 +118,7 @@ def cache_directory(src, cache, workers):
                 f.write(chunk)
                 f.flush()
                 done += len(chunk)
-                print(f"\rdirectory {done >> 20} of {size >> 20} MB", end="", flush=True)
-        print()
+                show(f"directory {done >> 20} of {size >> 20} MB", done, size)
         tmp.replace(path)
     return path, n
 
@@ -191,9 +199,9 @@ def extract(src, job, out):
         body = zlib.decompress(raw, -15) if method == 8 else raw
         if len(body) != us or zlib.crc32(body) != crc:
             raise RuntimeError(f"checksum differs: {name}")
-        target = (out / name).resolve()
-        if out.resolve() not in target.parents:
+        if name.startswith(("/", "\\")) or ":" in name or ".." in re.split(r"[/\\]", name):
             raise RuntimeError(f"unsafe path: {name}")
+        target = out / name
         target.parent.mkdir(parents=True, exist_ok=True)
         tmp = target.with_name(target.name + ".part")
         tmp.write_bytes(body)
@@ -250,7 +258,7 @@ def main():
         for files, size in pool.map(lambda j: extract(src, j, a.out), todo):
             done += 1
             left = (time.time() - start) / done * (len(todo) - done)
-            print(f"\rread {done} of {len(todo)}, about {left / 60:.0f} min left ", end="", flush=True)
+            show(f"read {done} of {len(todo)}, about {left / 60:.0f} min left", done, len(todo))
             (a.cache / "progress.json").write_text(
                 f'{{"stage": "download", "done": {done}, "total": {len(todo)}, '
                 f'"percent": {100 * done // len(todo)}, "seconds_left": {left:.0f}}}')

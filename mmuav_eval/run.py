@@ -108,10 +108,11 @@ def run_stage(kind, out, names, workers, slug=None, entry=None):
         jobs.put(None)
     for p in procs:
         p.start()
-    start, part, whole, failures, alive, last = time.time(), {}, 0, [], workers, 0
+    start, part, whole, failures, alive, last, shown = time.time(), {}, 0, [], workers, 0, 0
     left_jobs = {n if c is None else f"{n}_{c}" for n, c in todo}
 
     def report():
+        nonlocal shown
         now = whole + sum(part.values())
         speed = now / max(time.time() - start, 1e-6)
         done_seq = sum(not any(k.split("_")[0] == n for k in left_jobs) for n in names)
@@ -120,6 +121,10 @@ def run_stage(kind, out, names, workers, slug=None, entry=None):
             "seconds_left": round((total - before - now) / speed) if speed else None, "frames_per_second": round(speed, 1),
             "sequences_done": done_seq, "sequences": len(names), "failures": failures,
             "time": time.strftime("%Y-%m-%d %H:%M:%S")})
+        tenth = 10 * (before + now) // total
+        if tenth > shown and speed:
+            shown = tenth
+            print(f"{stage}: {10 * tenth}%, about {(total - before - now) / speed / 60:.0f} min left", flush=True)
 
     import queue
     while alive:
