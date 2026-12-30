@@ -5,7 +5,7 @@ import hashlib,json,subprocess,sys,time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 D=Path('D:/mmuav_work'); F=Path('F:/saved'); W=D/'ablation_work'; O=D/'outputs/20261224-2038_ablation_121'; C=D/'drones_tracker'; N=D/'notes'
-RUNS=('OGAA_OFF','ADFM_OFF'); STATE=N/'ogaa_adfm_state.json'; LOG=W/'OGAA_ADFM_run.log'; BRANCH='feature/mmuav-comparison'; WORKERS=4
+RUNS=('OGAA_OFF','ADFM_OFF'); STATE=N/'ogaa_adfm_state.json'; LOG=W/'OGAA_ADFM_run.log'; BRANCH='main'; WORKERS=4
 CMD='cd /d D:\\mmuav_work\\drones_tracker && .venv\\Scripts\\python.exe experiments\\mmuav_comparison\\ablation\\run_ogaa_adfm.py'
 sha=lambda b: hashlib.sha256(b).hexdigest()
 now=lambda: time.strftime('%d %b %Y %H:%M')

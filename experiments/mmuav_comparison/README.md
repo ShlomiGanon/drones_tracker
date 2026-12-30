@@ -21,7 +21,7 @@ The pictures come from ModelScope (`JinjieGu/MM-UAV`, no login) and are kept in 
 | --- | --- |
 | MMA-SORT | The authors' settings, as in `script/final_def.sh` |
 | BoT-SORT, OC-SORT | Settings in `mmuav_eval/configs/competitors.json`, fixed before scoring |
-| BoT-SORT as shipped, OC-SORT with 0.3 | Two extra rows with other thresholds, in the same file |
+| BoT-SORT as shipped, OC-SORT with 0.3 | Two extra rows, in the same file: BoT-SORT with its picture crops as shipped, and OC-SORT with the detector threshold 0.3 |
 
 | Row of the ablation | What is off | Runs again |
 | --- | --- | --- |
@@ -79,8 +79,8 @@ The remaining 81 sequences of the full model, OGAA OFF and ADFM OFF, on a second
 | --- | --- |
 | `original_one.sh` | Runs the authors' own tracking loop on one sequence, to compare its tracks with ours |
 | `resume.py` | Stops a tracker run on purpose, continues it and compares the tracks with an uninterrupted run |
-| `test_start.ps1` | Clicks every button of the `START.bat` window and tests the MM-UAV actions |
-| `test_weights.ps1` | Tests the download of the model files with small stand-in files |
+| `test_start.ps1` | Clicked every button of the `START.bat` window of December 2026 and tested the MM-UAV actions. It does not fit the menu of today |
+| `test_weights.ps1` | Tested the download of the model files of that `START.bat` with small stand-in files. It does not fit the program of today |
 | `look.py` | Makes pictures of the BoT-SORT crops and of the labels, to look at them |
 | `diag.py` | Checks that frames of the finished video of clip B show the right source frame |
 | `diag2.py` | The same for four frames, before and after video compression |
