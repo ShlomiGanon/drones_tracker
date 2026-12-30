@@ -2,7 +2,7 @@
 
     python scripts\\check_checkpoints.py [--weights-dir DIR] [--no-hash]
 
-1. SHA256 and size of every file against checksums.txt
+1. SHA256 and size of every file against setup\\dependencies.json
 2. strict loads through the authors' code with the shims (0 missing, 0 unexpected):
      - DefConv final model   exp yolox_s_2_def-tuning-fusion-head.py
      - STN final model       exp yolox_s_2_stn-tuning-fusion-head.py
@@ -32,22 +32,20 @@ def sha256(p):
 
 def check_hashes(wdir):
     ok = True
-    lines = [l for l in paths.CHECKSUMS.read_text(encoding="utf-8").splitlines() if l.strip() and not l.startswith("#")]
-    for line in lines:
-        digest, size, rel = line.split(None, 2)
-        rel_w = rel[len("weights/"):] if rel.startswith("weights/") else rel
-        f = wdir / rel_w
+    files = paths.model_files()
+    for digest, size, rel in files:
+        f = wdir / rel
         if not f.is_file():
             print(f"  MISSING  {rel}")
             ok = False
             continue
         s = f.stat().st_size
         d = sha256(f)
-        good = d == digest and s == int(size)
+        good = d == digest and s == size
         ok &= good
         print(f"  {'OK      ' if good else 'MISMATCH'} {rel}  {s} bytes  sha256 {d[:16]}...")
-    if len(lines) != 5:
-        print(f"  expected 5 entries in checksums.txt, found {len(lines)}")
+    if len(files) != 5:
+        print(f"  expected 5 model files in dependencies.json, found {len(files)}")
         ok = False
     return ok
 
@@ -97,7 +95,7 @@ def main():
     print(f"weights: {wdir}")
     ok = True
     if not a.no_hash:
-        print("SHA256 against checksums.txt:")
+        print("SHA256 against setup\\dependencies.json:")
         ok &= check_hashes(wdir)
     print("strict loads (authors' exp code + shims):")
     try:

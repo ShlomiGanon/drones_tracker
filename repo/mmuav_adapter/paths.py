@@ -8,6 +8,7 @@ Layout:
     <root>\\docs\\
 <root> is the parent folder of repo\\, wherever the package was copied.
 """
+import json
 import os
 from pathlib import Path
 
@@ -24,7 +25,13 @@ SCRIPTS = REPO / "scripts"
 TOOLS = REPO / "tools"
 AUTHORS_TRACKER = TOOLS / "masort-multi2-event.py"
 EXP_DIR = REPO / "yolox" / "exps" / "example" / "custom"
-CHECKSUMS = REPO / "checksums.txt"
+DEPENDENCIES = REPO.parent / "setup" / "dependencies.json"
+
+
+def model_files():
+    """The model files of setup\\dependencies.json: (sha256, size, path below the weights folder)."""
+    deps = json.loads(DEPENDENCIES.read_text(encoding="utf-8"))["dependencies"]
+    return [(f["sha256"], f["size"], f["to"].split("weights/", 1)[1]) for d in deps if d["id"] == "weights" for f in d["files"]]
 
 
 def weights_dir(override=None) -> Path:

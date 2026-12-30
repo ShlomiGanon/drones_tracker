@@ -28,10 +28,10 @@ shims.install(filter_build_prints=False)
 from mmuav_adapter import paths, runtime  # noqa: E402
 
 # our files / folders inside repo\ (everything else tracked by the tag is the authors')
-OURS_TOP = {"mmuav_adapter", "scripts", "weights", "evaluation", "checksums.txt"}
+OURS_TOP = {"mmuav_adapter", "scripts", "weights", "evaluation"}
 OUR_PY = sorted(list((REPO / "mmuav_adapter").glob("*.py")) + list((REPO / "scripts").glob("*.py"))
                 + [REPO / "evaluation" / "evaluate_one_sequence.py"])
-OUR_TEXT = OUR_PY + [REPO / "checksums.txt"]
+OUR_TEXT = OUR_PY
 # list of the authors' files with their git blob SHA-1 at commit 5051e44
 UPSTREAM_LIST = REPO.parent / "setup" / "upstream_benchmark.sha1"
 # install-location candidates searched for, not package paths

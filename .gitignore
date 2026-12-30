@@ -2,16 +2,14 @@
 # (A leading "/" means "only at the top of the project", so the authors' own
 #  folders with the same names inside repo/ are not affected.)
 
-# Python environment made by START.bat
-/.venv/
-
-# Tools and installers downloaded by START.bat (ffmpeg, Python installer)
+# Installation files that START.bat downloads (setup/dependencies.json), and what is installed from them
+/dependencies/
 /tools/
 
-# Model files (about 445 MB) - START.bat downloads them from the GitHub Release
+# Model files (about 445 MB) - installed by START.bat
 /repo/weights/
 
-# Optional evaluation toolkit - downloaded only if you ask for it.
+# Optional evaluation toolkit - installed only if you ask for it.
 # Our own small script in that folder IS kept in Git.
 /repo/evaluation/*
 !/repo/evaluation/evaluate_one_sequence.py
@@ -24,9 +22,6 @@
 
 # Log files
 /logs/
-
-# Your saved GitHub token (encrypted; only works for your Windows user on your PC)
-/github_token.dat
 
 # Python cache files
 __pycache__/

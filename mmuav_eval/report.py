@@ -35,7 +35,8 @@ def main():
     full = len(names) == 121
     main_tr = [t for t in tr if tr[t][1] == "main"]
     comp = {c["slug"]: c for c in cfg["competitors"]}
-    sha = {p[2]: p[0] for p in (r.split() for r in (REPO / "checksums.txt").read_text().splitlines()) if p and p[0] != "#"}
+    deps = json.loads((ROOT / "setup" / "dependencies.json").read_text(encoding="utf-8"))["dependencies"]
+    sha = {f["to"].split("repo/", 1)[1]: f["sha256"] for d in deps if d["id"] == "weights" for f in d["files"]}
     logs = {t: json.loads((out / t / "logs" / "run_log.json").read_text()) for t in tr}
     det = json.loads((out / "logs" / "run_log.json").read_text())
     s = lambda t, c, f: text(f, scores[f"{t}_{c}"]["total"][f])

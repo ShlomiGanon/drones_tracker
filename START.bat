@@ -36,8 +36,10 @@ exit /b %RC%
 #  Everything below is PowerShell. Plain-English summary:
 #    1. Check that the project folder is in a usable place.
 #    2. Show the main window with buttons. It works on a PC without Python.
-#    3. "Install Dependencies" shows a checklist and installs what you choose.
-#       Nothing is installed without that choice.
+#    3. "Install Dependencies" shows a checklist and installs what you choose:
+#       it downloads what is not yet in the folder "dependencies", then installs
+#       from there. Nothing is installed without that choice.
+#       The list is setup\dependencies.json, the code setup\dependencies.ps1.
 #    4. Every other button first checks that the parts it needs are there.
 # ==========================================================================
 
@@ -52,47 +54,17 @@ Add-Type -AssemblyName System.Drawing
 # ---------------------------------------------------------------- folders
 $Root      = $env:DT_ROOT.TrimEnd('\')
 $Repo      = Join-Path $Root 'repo'
-$Venv      = Join-Path $Root '.venv'
-$Py        = Join-Path $Venv 'Scripts\python.exe'
-$Tools     = Join-Path $Root 'tools'
-$Downloads = Join-Path $Tools 'downloads'
-$FfmpegDir = Join-Path $Tools 'ffmpeg'
-$Weights   = Join-Path $Repo 'weights'
+Invoke-Expression ([IO.File]::ReadAllText((Join-Path $Root 'setup\dependencies.ps1')))   # works even where PowerShell may not run script files
 $EvalDir   = Join-Path $Repo 'evaluation'
 $InputDir  = Join-Path $Root 'data\input'
 $OutputDir = Join-Path $Root 'data\output'
 $LogDir    = Join-Path $Root 'logs'
-$TokenFile = Join-Path $Root 'github_token.dat'
-$ToolkitOk = Join-Path $EvalDir 'toolkit_ok.txt'
-$Readme    = Join-Path $Root 'README.md'
 $AppTitle  = 'Drone Tracker'
-
-# Always use the curl and tar programs that come with Windows. Other copies on the PATH
-# (for example the ones that come with Git) can read Windows folder names the wrong way.
-$Curl = Join-Path $env:SystemRoot 'System32\curl.exe'
-$Tar  = Join-Path $env:SystemRoot 'System32\tar.exe'
-if (-not (Test-Path -LiteralPath $Curl)) { $Curl = 'curl.exe' }
-if (-not (Test-Path -LiteralPath $Tar)) { $Tar = 'tar.exe' }
 
 # ---------------------------------------------------------------- log file
 New-Item -ItemType Directory -Force -Path $LogDir | Out-Null
 $LogFile = Join-Path $LogDir ('start_{0}.txt' -f (Get-Date -Format 'yyyyMMdd_HHmmss'))
 try { Start-Transcript -Path $LogFile -Append | Out-Null } catch { }
-
-function Say([string]$text, [string]$color = 'Gray') { Write-Host $text -ForegroundColor $color }
-function Say-Step([string]$text) { Write-Host ''; Write-Host ('=== ' + $text + ' ===') -ForegroundColor Cyan }
-function Say-Good([string]$text) { Write-Host ('  OK: ' + $text) -ForegroundColor Green }
-function Say-Warn([string]$text) { Write-Host ('  NOTE: ' + $text) -ForegroundColor Yellow }
-
-# A friendly error that is shown in a window (not a crash).
-function Stop-Friendly([string]$text) { throw (New-Object System.Exception ('FRIENDLY:' + $text)) }
-
-# ---------------------------------------------------------------- settings (setup\config.txt)
-$Config = @{}
-foreach ($line in Get-Content -LiteralPath (Join-Path $Root 'setup\config.txt')) {
-    $l = $line.Trim()
-    if ($l -and -not $l.StartsWith('#') -and $l -match '^([^=]+?)\s*=\s*(.*)$') { $Config[$Matches[1]] = $Matches[2].Trim() }
-}
 
 # ==========================================================================
 #  Windows dialog helpers (all windows stay on top of other windows)
@@ -128,14 +100,8 @@ function Ask-OkCancel([string]$text, [string]$icon = 'Information') {
     return ((Show-Message $text $icon 'OKCancel') -eq 'OK')
 }
 
-# Retry/Cancel question. Returns $true for Retry.
-function Ask-Retry([string]$text) {
-    return ((Show-Message $text 'Warning' 'RetryCancel') -eq 'Retry')
-}
-
 # A small window with a text box. Returns the text, or $null if the user clicks Cancel or closes it.
-# $links: list of @('label text', 'what to open') shown as clickable links.
-function Show-InputDialog([string]$title, [string]$text, [string]$default = '', [bool]$masked = $false, $links = @()) {
+function Show-InputDialog([string]$title, [string]$text, [string]$default = '') {
     $f = New-Object System.Windows.Forms.Form
     $f.Text = $title
     $f.StartPosition = 'CenterScreen'
@@ -155,41 +121,12 @@ function Show-InputDialog([string]$title, [string]$text, [string]$default = '', 
     $f.Controls.Add($lbl)
     $y = 18 + $lbl.GetPreferredSize((New-Object System.Drawing.Size(480, 0))).Height + 12
 
-    foreach ($ln in $links) {
-        $ll = New-Object System.Windows.Forms.LinkLabel
-        $ll.Text = $ln[0]
-        $ll.Tag = $ln[1]
-        $ll.AutoSize = $true
-        $ll.Location = New-Object System.Drawing.Point(20, $y)
-        $ll.Add_LinkClicked({
-            $target = [string]$this.Tag
-            try {
-                if ($target -like '*.md') { Start-Process -FilePath 'notepad.exe' -ArgumentList ('"' + $target + '"') }
-                else { Start-Process -FilePath $target }
-            } catch { }
-        })
-        $f.Controls.Add($ll)
-        $y += 28
-    }
-
     $tb = New-Object System.Windows.Forms.TextBox
     $tb.Location = New-Object System.Drawing.Point(20, ($y + 6))
     $tb.Width = 480
     $tb.Text = $default
-    $tb.UseSystemPasswordChar = $masked
     $f.Controls.Add($tb)
     $y += 44
-
-    if ($masked) {
-        $cb = New-Object System.Windows.Forms.CheckBox
-        $cb.Text = 'Show what I pasted'
-        $cb.AutoSize = $true
-        $cb.Location = New-Object System.Drawing.Point(20, $y)
-        $cb.Tag = $tb
-        $cb.Add_CheckedChanged({ $this.Tag.UseSystemPasswordChar = -not $this.Checked })
-        $f.Controls.Add($cb)
-        $y += 32
-    }
 
     $ok = New-Object System.Windows.Forms.Button
     $ok.Text = 'OK'
@@ -248,24 +185,6 @@ $VideoFilter = 'Video files (*.mp4;*.avi;*.mov;*.mkv)|*.mp4;*.avi;*.mov;*.mkv|Al
 #  Helpers for running programs
 # ==========================================================================
 
-# Put quotes around an argument when it has spaces (Start-Process needs one string).
-function Join-Args([string[]]$list) {
-    $parts = foreach ($a in $list) {
-        if ($a -eq '' -or $a -match '[\s"]') { '"' + ($a -replace '(\\*)"', '$1$1\"' -replace '(\\+)$', '$1$1') + '"' } else { $a }
-    }
-    return ($parts -join ' ')
-}
-
-# Run a program in this window so its live progress (like download bars) is visible.
-# Returns the exit code (0 = success).
-function Invoke-Live([string]$exe, [string[]]$arguments) {
-    Say ('  > ' + (Split-Path $exe -Leaf) + ' ' + ($arguments -join ' ')) 'DarkGray'
-    $p = Start-Process -FilePath $exe -ArgumentList (Join-Args $arguments) -NoNewWindow -PassThru -WorkingDirectory $Root
-    $null = $p.Handle   # needed so the exit code can be read later
-    $p.WaitForExit()
-    return $p.ExitCode
-}
-
 # Run a program and copy every line it prints into the log file too.
 # Returns the exit code; the printed lines are kept in $script:LastLines.
 function Invoke-Logged([string]$exe, [string[]]$arguments) {
@@ -302,39 +221,6 @@ function Get-ProgramOutput([string]$exe, [string[]]$arguments) {
     finally { $ErrorActionPreference = $old }
 }
 
-# Download a public file with a progress bar, then check its SHA256 fingerprint.
-function Get-VerifiedDownload([string[]]$urls, [string]$file, [string]$sha256, [string]$what) {
-    New-Item -ItemType Directory -Force -Path (Split-Path $file -Parent) | Out-Null
-    if ((Test-Path -LiteralPath $file) -and (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash -eq $sha256) {
-        Say-Good "$what was already downloaded"
-        return
-    }
-    foreach ($u in $urls) {
-        if (-not $u) { continue }
-        Say "  Downloading $what ..."
-        if (Test-Path -LiteralPath $file) { Remove-Item -LiteralPath $file -Force }
-        $rc = Invoke-Live $Curl @('-L', '--fail', '--retry', '3', '--retry-delay', '5', '--progress-bar', '-o', $file, $u)
-        if ($rc -ne 0 -or -not (Test-Path -LiteralPath $file)) { Say-Warn "download failed from $u"; continue }
-        $h = (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash
-        if ($h -eq $sha256) { Say-Good "$what downloaded and checked"; return }
-        Say-Warn "the downloaded file did not pass the safety check (wrong fingerprint) - trying again"
-        Remove-Item -LiteralPath $file -Force
-    }
-    Stop-Friendly "Could not download $what. Please check your internet connection."
-}
-
-# Git-style SHA-1 of a file (used to check the authors' code files).
-$Sha1 = [System.Security.Cryptography.SHA1]::Create()
-function Get-BlobSha1([string]$path) {
-    $bytes = [System.IO.File]::ReadAllBytes($path)
-    $hdr = [System.Text.Encoding]::ASCII.GetBytes("blob $($bytes.Length)`0")
-    [void]$Sha1.TransformBlock($hdr, 0, $hdr.Length, $null, 0)
-    [void]$Sha1.TransformFinalBlock($bytes, 0, $bytes.Length)
-    $h = ([System.BitConverter]::ToString($Sha1.Hash) -replace '-', '').ToLower()
-    $Sha1.Initialize()
-    return $h
-}
-
 # Clean environment for Python, ffmpeg on the PATH.
 function Set-RunEnvironment {
     foreach ($v in 'PYTHONHOME', 'PYTHONPATH', 'VIRTUAL_ENV', 'CONDA_PREFIX', 'CONDA_DEFAULT_ENV', 'CONDA_SHLVL', 'PIP_REQUIRE_VIRTUALENV', 'PIP_INDEX_URL', 'PIP_EXTRA_INDEX_URL', 'PIP_CONFIG_FILE') {
@@ -343,7 +229,7 @@ function Set-RunEnvironment {
     $env:PYTHONNOUSERSITE = '1'
     $env:PIP_DISABLE_PIP_VERSION_CHECK = '1'
     $env:PYTHONIOENCODING = 'utf-8'
-    $env:PATH = "$Venv\Scripts;$FfmpegDir;$env:PATH"
+    $env:PATH = "$Tools\python;$Tools\python\Scripts;$Tools\ffmpeg;$env:PATH"
 }
 
 # ==========================================================================
@@ -372,441 +258,8 @@ function Test-ProjectFolder {
 }
 
 # ==========================================================================
-#  Setup steps
+#  Test run after an installation
 # ==========================================================================
-
-# ---- Python 3.10
-function Find-Python310 {
-    $candidates = New-Object System.Collections.Generic.List[string]
-    $candidates.Add((Join-Path $env:LOCALAPPDATA 'Programs\Python\Python310\python.exe'))
-    $candidates.Add((Join-Path $env:ProgramFiles 'Python310\python.exe'))
-    $p = Get-ProgramOutput 'py' @('-3.10', '-c', 'import sys; print(sys.executable)')
-    if ($p) { $candidates.Insert(0, $p) }
-    foreach ($c in $candidates) {
-        if ($c -and (Test-Path -LiteralPath $c)) {
-            if ((Get-PythonVersion $c) -eq '3.10') { return $c }
-        }
-    }
-    return $null
-}
-
-# Returns for example '3.10' (no double quotes in the code: Windows PowerShell 5.1 would drop them).
-function Get-PythonVersion([string]$exe) {
-    return (Get-ProgramOutput $exe @('-c', "import sys; print('%d.%d' % sys.version_info[:2])"))
-}
-
-function Install-Python {
-    Say-Step 'Python 3.10'
-    if ((Test-Path -LiteralPath $Py) -and ((Get-PythonVersion $Py) -eq '3.10')) {
-        Say-Good 'the project already has its own Python environment (.venv)'
-        return
-    }
-    $base = Find-Python310
-    if (-not $base) {
-        $exe = Join-Path $Downloads 'python-3.10.11-amd64.exe'
-        Get-VerifiedDownload @($Config['python_url']) $exe $Config['python_sha256'].ToUpper() 'the Python 3.10 installer'
-        Say '  Installing Python 3.10 (this takes 1-3 minutes, no windows will open) ...'
-        $p = Start-Process -FilePath $exe -ArgumentList '/quiet InstallAllUsers=0 PrependPath=0 Include_test=0 Include_doc=0 Include_launcher=0 Shortcuts=0 AssociateFiles=0' -Wait -PassThru
-        $base = Find-Python310
-        if (-not $base) { Stop-Friendly "The Python installer did not finish (code $($p.ExitCode)). You can also install Python 3.10 from python.org yourself." }
-        Remove-Item -LiteralPath $exe -Force -ErrorAction SilentlyContinue
-    }
-    Say-Good "found Python 3.10: $base"
-    if (Test-Path -LiteralPath $Venv) {
-        Say '  The old Python environment is broken - making a new one.'
-        Remove-Item -LiteralPath $Venv -Recurse -Force
-    }
-    Say '  Creating the project''s own Python environment in .venv ...'
-    $rc = Invoke-Logged $base @('-m', 'venv', $Venv)
-    if ($rc -ne 0 -or -not (Test-Path -LiteralPath $Py)) { Stop-Friendly 'Could not create the Python environment (.venv). See the log for details.' }
-    Say-Good 'Python environment created'
-}
-
-# ---- Microsoft Visual C++ runtime (PyTorch cannot start without it)
-function Test-VcRuntime {
-    foreach ($d in 'vcruntime140.dll', 'vcruntime140_1.dll', 'msvcp140.dll') {
-        if (-not (Test-Path -LiteralPath (Join-Path $env:SystemRoot "System32\$d"))) { return $false }
-    }
-    return $true
-}
-
-function Install-VcRuntime {
-    Say-Step 'Microsoft Visual C++ runtime'
-    if (Test-VcRuntime) { Say-Good 'it is already installed on this PC'; return }
-    $exe = Join-Path $Downloads 'vc_redist.x64.exe'
-    New-Item -ItemType Directory -Force -Path $Downloads | Out-Null
-    $rc = Invoke-Live $Curl @('-L', '--fail', '--retry', '3', '--retry-delay', '5', '--progress-bar', '-o', $exe, $Config['vcredist_url'])
-    if ($rc -ne 0 -or -not (Test-Path -LiteralPath $exe)) { Stop-Friendly 'Could not download it from Microsoft. Please check your internet connection.' }
-    # Microsoft updates this file, so its digital signature is checked instead of a fixed fingerprint.
-    $sig = Get-AuthenticodeSignature -LiteralPath $exe
-    if ($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Subject -notmatch 'O=Microsoft Corporation') {
-        Remove-Item -LiteralPath $exe -Force
-        Stop-Friendly 'The downloaded installer is not signed by Microsoft, so it was deleted.'
-    }
-    Say '  Installing it (about one minute) ...'
-    $code = -1
-    try { $code = (Start-Process -FilePath $exe -ArgumentList '/install /passive /norestart' -Verb RunAs -Wait -PassThru).ExitCode }
-    catch { Say-Warn 'Windows did not start the installer (permission was not given)' }
-    if (-not (Test-VcRuntime)) {
-        Stop-Friendly "It was not installed (code $code). Windows asks for permission: answer Yes, or ask the person who manages this PC."
-    }
-    Remove-Item -LiteralPath $exe -Force -ErrorAction SilentlyContinue
-    Say-Good 'Visual C++ runtime installed'
-    if ($code -eq 3010) { Say-Warn 'Windows wants a restart. If the test run fails, restart the PC.' }
-}
-
-# ---- PyTorch + other packages
-function Install-Packages {
-    Say-Step 'AI libraries and other Python packages'
-    [void](Invoke-Logged $Py @((Join-Path $Repo 'scripts\detect_gpu.py')))
-    $build = Get-ProgramOutput $Py @((Join-Path $Repo 'scripts\detect_gpu.py'), '--variant')
-    if ($build -notin 'cpu', 'cu118', 'cu121', 'cu124', 'cu128') { $build = 'cpu' }
-    $installed = Get-ProgramOutput $Py @((Join-Path $Repo 'scripts\detect_gpu.py'), '--installed')
-    if (-not $installed) { $installed = 'none' }
-    if ($build -eq 'cpu') { Say-Warn 'no NVIDIA graphics card found - the tracker will work, but slowly' }
-
-    $importsOk = ($null -ne (Get-ProgramOutput $Py @('-c', 'import torch, torchvision, cv2, numpy, scipy, lap, loguru, thop, pycocotools, matplotlib, tabulate, tqdm, PIL; print(1)')))
-    if ($importsOk -and $installed -eq $build -and (Test-Requirements 'requirements.txt')) {
-        Say-Good "all packages are installed (PyTorch build: $build)"
-        return
-    }
-
-    if ($installed -ne 'none' -and $installed -ne $build) {
-        Say "  Replacing the PyTorch build '$installed' with '$build' ..."
-        [void](Invoke-Live $Py @('-m', 'pip', 'uninstall', '-y', 'torch', 'torchvision'))
-    }
-    $torch = $Config['torch_default']; if ($build -eq 'cu128') { $torch = $Config['torch_cu128'] }
-    $size = '2.5 GB'; if ($build -eq 'cpu') { $size = '0.3 GB' } elseif ($build -eq 'cu128') { $size = '3.3 GB' }
-    Say "  Downloading and installing PyTorch ($build, about $size) and the other packages."
-    Say '  This is the longest step. You can watch the progress below.' 'Yellow'
-    $pipArgs = @('-m', 'pip', 'install', '--no-input') + ($torch -split '\s+') +
-        @('-r', (Join-Path $Root 'requirements.txt'), '--index-url', ($Config['torch_index'] + '/' + $build), '--extra-index-url', 'https://pypi.org/simple')
-    $rc = Invoke-Live $Py $pipArgs
-    if ($rc -ne 0) {
-        Say-Warn 'the first try failed - trying once more'
-        $rc = Invoke-Live $Py $pipArgs
-    }
-    if ($rc -ne 0) { Stop-Friendly 'Installing the packages failed. This is usually a short internet problem or a full disk.' }
-    $rc = Invoke-Logged $Py @('-c', "import torch; print('PyTorch', torch.__version__, '- graphics card (CUDA) available:', torch.cuda.is_available())")
-    if ($rc -ne 0) { Stop-Friendly 'PyTorch was installed but does not start. The Microsoft Visual C++ runtime may be missing.' }
-    Say-Good 'packages installed'
-}
-
-# Are all packages of this list installed in .venv, in the right versions? (fast: nothing is loaded)
-function Test-Requirements([string]$file) {
-    return ($null -ne (Get-ProgramOutput $Py @((Join-Path $Root 'setup\check_packages.py'), (Join-Path $Root $file))))
-}
-
-# ---- filterpy: only the OC-SORT tracker of the comparison uses it
-function Install-Filterpy {
-    Say-Step 'filterpy (for the comparison of the trackers)'
-    $rc = Invoke-Live $Py @('-m', 'pip', 'install', '--no-input', '-r', (Join-Path $Root 'requirements-experiments.txt'))
-    if ($rc -ne 0) { Stop-Friendly 'Installing filterpy failed. Please check your internet connection.' }
-    Say-Good 'filterpy installed'
-}
-
-# ---- ffmpeg
-function Test-Ffmpeg {
-    foreach ($e in 'ffmpeg.exe', 'ffprobe.exe') {
-        if (-not (Test-Path -LiteralPath (Join-Path $FfmpegDir $e)) -and -not (Get-Command $e -ErrorAction SilentlyContinue)) { return $false }
-    }
-    return $true
-}
-
-function Install-Ffmpeg {
-    Say-Step 'ffmpeg (video tool)'
-    if (Test-Ffmpeg) { Say-Good 'ffmpeg is already installed'; return }
-    $zip = Join-Path $Downloads 'ffmpeg.zip'
-    Get-VerifiedDownload @($Config['ffmpeg_url'], $Config['ffmpeg_fallback']) $zip $Config['ffmpeg_sha256'].ToUpper() 'ffmpeg (about 115 MB)'
-    $tmp = Join-Path $Downloads 'ffmpeg_unpacked'
-    if (Test-Path -LiteralPath $tmp) { Remove-Item -LiteralPath $tmp -Recurse -Force }
-    New-Item -ItemType Directory -Force -Path $tmp, $FfmpegDir | Out-Null
-    Say '  Unpacking ffmpeg ...'
-    $rc = Invoke-Logged $Tar @('-xf', $zip, '-C', $tmp)
-    if ($rc -ne 0) { Stop-Friendly 'Could not unpack ffmpeg. See the log for details.' }
-    foreach ($e in 'ffmpeg.exe', 'ffprobe.exe') {
-        $src = Get-ChildItem -LiteralPath $tmp -Recurse -Filter $e | Select-Object -First 1
-        if (-not $src) { Stop-Friendly "$e was not found inside the ffmpeg download." }
-        Copy-Item -LiteralPath $src.FullName -Destination $FfmpegDir -Force
-    }
-    Remove-Item -LiteralPath $tmp -Recurse -Force
-    Remove-Item -LiteralPath $zip -Force
-    Say-Good 'ffmpeg installed in tools\ffmpeg'
-}
-
-# ---- Model files (weights) from the GitHub Release
-function Get-WeightList {
-    $list = @()
-    foreach ($line in Get-Content -LiteralPath (Join-Path $Repo 'checksums.txt')) {
-        $l = $line.Trim()
-        if (-not $l -or $l.StartsWith('#')) { continue }
-        $p = $l -split '\s+', 3
-        $rel = $p[2]
-        $list += [pscustomobject]@{
-            Sha256 = $p[0].ToUpper()
-            Size   = [int64]$p[1]
-            Rel    = $rel
-            Path   = Join-Path $Repo ($rel -replace '/', '\')
-            Asset  = (($rel -replace '^weights/', '') -replace '/', '__')
-        }
-    }
-    return $list
-}
-
-function Test-WeightFile($w) {
-    if (-not (Test-Path -LiteralPath $w.Path)) { return $false }
-    if ((Get-Item -LiteralPath $w.Path).Length -ne $w.Size) { return $false }
-    return ((Get-FileHash -LiteralPath $w.Path -Algorithm SHA256).Hash -eq $w.Sha256)
-}
-
-function Read-SavedToken {
-    if (-not (Test-Path -LiteralPath $TokenFile)) { return $null }
-    try {
-        $sec = (Get-Content -LiteralPath $TokenFile -Raw).Trim() | ConvertTo-SecureString
-        $bstr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($sec)
-        try { return [Runtime.InteropServices.Marshal]::PtrToStringBSTR($bstr) } finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($bstr) }
-    } catch { return $null }
-}
-
-function Save-Token([string]$token) {
-    # Encrypted with Windows' built-in protection: only your Windows user on this PC can read it.
-    ConvertTo-SecureString $token -AsPlainText -Force | ConvertFrom-SecureString | Set-Content -LiteralPath $TokenFile -Encoding ASCII
-}
-
-function Invoke-GitHub([string]$path, [string]$token) {
-    $h = @{ 'Accept' = 'application/vnd.github+json'; 'X-GitHub-Api-Version' = '2022-11-28'; 'User-Agent' = 'drone-tracker-setup' }
-    if ($token) { $h['Authorization'] = "Bearer $token" }
-    try {
-        $r = Invoke-WebRequest -Uri ('https://api.github.com' + $path) -Headers $h -UseBasicParsing
-        return @{ Status = [int]$r.StatusCode; Body = ($r.Content | ConvertFrom-Json) }
-    } catch {
-        $resp = $_.Exception.Response
-        if ($resp) { return @{ Status = [int]$resp.StatusCode; Body = $null } }
-        return @{ Status = 0; Body = $null }
-    }
-}
-
-# Checks a token. Returns @{ Ok = $true; Release = ... } or @{ Ok = $false; Why = 'plain English' }.
-function Test-Token([string]$token) {
-    $o = $Config['github_owner']; $r = $Config['github_repo']; $t = $Config['weights_release_tag']
-    $repoAns = Invoke-GitHub "/repos/$o/$r" $token
-    switch ($repoAns.Status) {
-        200 { }
-        0   { return @{ Ok = $false; Kind = 'net'; Why = "Could not reach GitHub.`n`nPlease check your internet connection." } }
-        401 { return @{ Ok = $false; Kind = 'token'; Why = "GitHub did not accept this token.`n`nIt may be mistyped, cut off when copying, or expired.`nPlease make a new token (see 'Getting your GitHub token' in README.md) and paste it again." } }
-        403 { return @{ Ok = $false; Kind = 'token'; Why = "GitHub refused the request.`n`nIf the project belongs to an organization, an owner may still need to approve your token.`nIt can also mean too many tries in a short time - wait a few minutes and try again." } }
-        404 { return @{ Ok = $false; Kind = 'token'; Why = "This token cannot see the project '$o/$r'.`n`nPlease check that:`n  - under 'Repository access' you chose 'Public repositories'`n  - the token has not expired" } }
-        default { return @{ Ok = $false; Kind = 'net'; Why = "GitHub answered with an unexpected error (code $($repoAns.Status)). Please try again in a few minutes." } }
-    }
-    $relAns = Invoke-GitHub "/repos/$o/$r/releases/tags/$t" $token
-    if ($relAns.Status -eq 200) { return @{ Ok = $true; Release = $relAns.Body } }
-    if ($relAns.Status -eq 404) { return @{ Ok = $false; Kind = 'release'; Why = "Your token works, but the project has no release called '$t' with the model files.`n`nPlease tell the project owner (see 'For the project owner' in README.md)." } }
-    return @{ Ok = $false; Kind = 'net'; Why = "Could not read the release from GitHub (code $($relAns.Status)). Please try again in a few minutes." }
-}
-
-function Get-GhCliToken {
-    $gh = Get-Command gh.exe -ErrorAction SilentlyContinue
-    if (-not $gh) { return $null }
-    return (Get-ProgramOutput $gh.Source @('auth', 'token', '--hostname', 'github.com'))
-}
-
-# Finds a working token. Returns @{ Token; Release } or $null if the user gives up.
-function Get-WorkingToken {
-    $sources = @(
-        @('the token saved on this PC', (Read-SavedToken)),
-        @('the GITHUB_TOKEN setting', $env:GITHUB_TOKEN),
-        @('the GH_TOKEN setting', $env:GH_TOKEN),
-        @('the GitHub CLI (gh)', (Get-GhCliToken))
-    )
-    foreach ($s in $sources) {
-        if (-not $s[1]) { continue }
-        Say "  Trying $($s[0]) ..."
-        $check = Test-Token $s[1]
-        if ($check.Ok) { Say-Good "GitHub access works ($($s[0]))"; return @{ Token = $s[1]; Release = $check.Release } }
-        Say-Warn ("it did not work: " + ($check.Why -split "`n")[0])
-        if ($check.Kind -eq 'release') { Show-Error $check.Why; return $null }
-        if ($s[0] -like '*saved*' -and $check.Kind -eq 'token') {
-            Remove-Item -LiteralPath $TokenFile -Force -ErrorAction SilentlyContinue
-            Say-Warn 'the saved token no longer works, so it was removed'
-        }
-    }
-
-    $intro = ("The model files cannot be seen on GitHub without a login, so GitHub needs to know it is you.`n`n" +
-        "For that you need a 'token' - a long password-like code that starts with github_pat_ .`n" +
-        "The guide 'Getting your GitHub token' in README.md shows how to make one in about 2 minutes.`n`n" +
-        "Paste your token below (right-click > Paste, or Ctrl+V), then click OK.")
-    $links = @(
-        @('Open the step-by-step guide (README.md)', $Readme),
-        @('Open the GitHub page for making a new token', 'https://github.com/settings/personal-access-tokens/new')
-    )
-    for ($try = 1; $try -le 3; $try++) {
-        $token = Show-InputDialog 'GitHub token needed' $intro '' $true $links
-        if ($null -eq $token) { return $null }
-        $token = ($token -replace '\s', '')
-        if (-not $token) { Show-Error 'The box was empty. Please paste your token.'; $try--; continue }
-        Say '  Checking the token with GitHub ...'
-        $check = Test-Token $token
-        if ($check.Ok) {
-            Say-Good 'the token works'
-            if (Ask-YesNo "Your token works.`n`nSave token securely on this PC so you don't have to enter it again?`n`n(It is stored encrypted in 'github_token.dat'. Only your Windows user on this PC can read it, and it is never uploaded to Git.)") {
-                Save-Token $token
-                Say-Good 'token saved (encrypted) in github_token.dat'
-            }
-            return @{ Token = $token; Release = $check.Release }
-        }
-        if ($check.Kind -eq 'release') { Show-Error $check.Why; return $null }
-        if ($try -lt 3) {
-            if (-not (Ask-Retry ($check.Why + "`n`nClick Retry to paste a token again, or Cancel to stop."))) { return $null }
-        } else { Show-Error $check.Why }
-    }
-    return $null
-}
-
-# Is the release with the model files visible without a login? Returns the release or $null.
-function Get-PublicRelease {
-    $a = Invoke-GitHub "/repos/$($Config['github_owner'])/$($Config['github_repo'])/releases/tags/$($Config['weights_release_tag'])" ''
-    if ($a.Status -eq 200) { return $a.Body }
-    return $null
-}
-
-# The user downloads the files from the authors' page and puts them anywhere inside repo\weights.
-# Every file is recognised by its size and fingerprint and moved to its place. Returns $true when all are correct.
-function Get-WeightsFromAuthors {
-    New-Item -ItemType Directory -Force -Path $Weights | Out-Null
-    Start-Process $Config['weights_authors_url']
-    Start-Process explorer.exe -ArgumentList ('"' + $Weights + '"')
-    while ($true) {
-        $missing = @(Get-WeightList | Where-Object { -not (Test-WeightFile $_) })
-        if ($missing.Count -eq 0) { return $true }
-        $names = ($missing | ForEach-Object { '  ' + ($_.Rel -replace '^weights/', '') + ('  ({0:N0} MB)' -f ($_.Size / 1MB)) }) -join "`n"
-        if (-not (Ask-OkCancel ("The authors' page was opened in your browser, and the folder for the files in another window:`n`n    $Weights`n`n" +
-            "Please download these files from the authors' page and put them into that folder:`n`n$names`n`n" +
-            "The sub-folders do not matter: every file is checked and put in the right place.`n`nClick OK when the files are there."))) { return $false }
-        Say '  Checking the files ...'
-        $found = @(Get-ChildItem -LiteralPath $Weights -Recurse -File)
-        foreach ($w in $missing) {
-            $hit = $found | Where-Object { $_.Length -eq $w.Size -and (Test-Path -LiteralPath $_.FullName) } |
-                Where-Object { (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash -eq $w.Sha256 } | Select-Object -First 1
-            if (-not $hit) { Say-Warn "not found or not correct: $($w.Rel)"; continue }
-            if ($hit.FullName -ne $w.Path) {
-                New-Item -ItemType Directory -Force -Path (Split-Path $w.Path -Parent) | Out-Null
-                Move-Item -LiteralPath $hit.FullName -Destination $w.Path -Force
-            }
-            Say-Good "$($w.Asset) is correct"
-        }
-    }
-}
-
-function Install-Weights {
-    Say-Step 'Model files (about 445 MB)'
-    $all = Get-WeightList
-    Say '  Checking the model files that are already here ...'
-    $missing = @($all | Where-Object { -not (Test-WeightFile $_) })
-    if ($missing.Count -eq 0) { Say-Good 'all 5 model files are present and correct'; return }
-    Say "  $($missing.Count) of 5 model files must be downloaded."
-
-    Say '  Looking for the files on GitHub, without a login ...'
-    $access = $null
-    $public = Get-PublicRelease
-    if ($public) { Say-Good 'the files can be downloaded without a login'; $access = @{ Token = ''; Release = $public } }
-    else {
-        $how = Show-Message ("The $($missing.Count) missing model file(s) cannot be downloaded from GitHub without a login.`n`n" +
-            "Yes = Get the files from the authors' page`n" +
-            "No = I have a GitHub token`n" +
-            "Cancel = stop here") 'Question' 'YesNoCancel'
-        Say ('  Choice: ' + $how)
-        if ($how -eq 'Yes') {
-            if (Get-WeightsFromAuthors) { Say-Good 'all model files are ready'; return }
-            Stop-Friendly 'The model files are not complete yet.'
-        }
-        if ($how -eq 'No') { $access = Get-WorkingToken }
-    }
-    if (-not $access) {
-        Stop-Friendly "The model files were not downloaded. See 'Getting the model files' in README.md."
-    }
-    $assets = @($access.Release.assets)
-    $n = 0
-    foreach ($w in $missing) {
-        $n++
-        $asset = $assets | Where-Object { $_.name -eq $w.Asset } | Select-Object -First 1
-        if (-not $asset) { Stop-Friendly "The GitHub release '$($Config['weights_release_tag'])' does not contain the file '$($w.Asset)'. Please tell the project owner." }
-        New-Item -ItemType Directory -Force -Path (Split-Path $w.Path -Parent) | Out-Null
-        $part = $w.Path + '.part'
-        $done = $false
-        for ($attempt = 1; $attempt -le 2 -and -not $done; $attempt++) {
-            Say ("  Downloading file {0} of {1}: {2} ({3:N0} MB)" -f $n, $missing.Count, $w.Asset, ($w.Size / 1MB))
-            if (Test-Path -LiteralPath $part) { Remove-Item -LiteralPath $part -Force }
-            # The token is handed to curl through its input, so it never shows up in the list of running programs.
-            $cfg = "header = `"Accept: application/octet-stream`"`nheader = `"User-Agent: drone-tracker-setup`"`n"
-            if ($access.Token) { $cfg = "header = `"Authorization: Bearer $($access.Token)`"`n" + $cfg }
-            $url = "https://api.github.com/repos/$($Config['github_owner'])/$($Config['github_repo'])/releases/assets/$($asset.id)"
-            $cfg | & $Curl -K - -L --fail --retry 3 --retry-delay 5 --progress-bar -o $part $url | Out-Host
-            if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $part)) { Say-Warn "download problem (curl code $LASTEXITCODE)"; continue }
-            if (Test-Path -LiteralPath $w.Path) { Remove-Item -LiteralPath $w.Path -Force }
-            Move-Item -LiteralPath $part -Destination $w.Path
-            if (Test-WeightFile $w) { $done = $true; Say-Good "$($w.Asset) downloaded and checked" }
-            else { Say-Warn 'the file did not pass the safety check (wrong size or fingerprint)'; Remove-Item -LiteralPath $w.Path -Force }
-        }
-        if (-not $done) { Stop-Friendly "Could not download the model file '$($w.Asset)'. Please check your internet connection." }
-    }
-    Say-Good 'all model files are ready'
-}
-
-# ---- Optional evaluation toolkit (public code from the paper's authors)
-function Install-Toolkit {
-    Say-Step 'Evaluation toolkit'
-    if (Test-Path -LiteralPath $ToolkitOk) { Say-Good 'the evaluation toolkit is ready'; return }
-    $zip = Join-Path $Downloads 'toolkit.zip'
-    Say '  Downloading the evaluation toolkit (public code from the paper''s authors) ...'
-    New-Item -ItemType Directory -Force -Path $Downloads | Out-Null
-    $rc = Invoke-Live $Curl @('-L', '--fail', '--retry', '3', '--retry-delay', '5', '--progress-bar', '-o', $zip, $Config['toolkit_url'])
-    if ($rc -ne 0) { Stop-Friendly 'The evaluation toolkit could not be downloaded. Please check your internet connection.' }
-    $tmp = Join-Path $Downloads 'toolkit_unpacked'
-    if (Test-Path -LiteralPath $tmp) { Remove-Item -LiteralPath $tmp -Recurse -Force }
-    New-Item -ItemType Directory -Force -Path $tmp | Out-Null
-    Say '  Unpacking ...'
-    if ((Invoke-Logged $Tar @('-xf', $zip, '-C', $tmp)) -ne 0) { Stop-Friendly 'Could not unpack the evaluation toolkit. See the log.' }
-    $top = Get-ChildItem -LiteralPath $tmp -Directory | Select-Object -First 1
-    New-Item -ItemType Directory -Force -Path $EvalDir | Out-Null
-    foreach ($item in Get-ChildItem -LiteralPath $top.FullName -Force) {
-        $dst = Join-Path $EvalDir $item.Name
-        if (Test-Path -LiteralPath $dst) { Remove-Item -LiteralPath $dst -Recurse -Force }
-        Move-Item -LiteralPath $item.FullName -Destination $dst
-    }
-    Remove-Item -LiteralPath $tmp -Recurse -Force
-    Remove-Item -LiteralPath $zip -Force
-    Say '  Checking every toolkit file (this takes a moment) ...'
-    $bad = 0; $count = 0
-    foreach ($line in Get-Content -LiteralPath (Join-Path $Root 'setup\upstream_toolkit.sha1') -Encoding UTF8) {
-        if (-not $line.Trim()) { continue }
-        $i = $line.IndexOf(' ')
-        $want = $line.Substring(0, $i); $rel = $line.Substring($i + 1).Trim()
-        $f = Join-Path $EvalDir ($rel -replace '/', '\')
-        $count++
-        if (-not (Test-Path -LiteralPath $f -PathType Leaf) -or (Get-BlobSha1 $f) -ne $want) { $bad++ }
-    }
-    if ($bad -gt 0) { Stop-Friendly "$bad of $count toolkit files did not pass the safety check. Please try again later." }
-    Set-Content -LiteralPath $ToolkitOk -Encoding ASCII -Value "toolkit commit $($Config['toolkit_commit']) - $count files checked on $(Get-Date -Format 'yyyy-MM-dd HH:mm')"
-    Say-Good "evaluation toolkit installed and checked ($count files)"
-}
-
-# ---- Claude Code (optional AI assistant)
-function Find-Claude {
-    $claude = Join-Path $env:USERPROFILE '.local\bin\claude.exe'
-    if (Test-Path -LiteralPath $claude) { return $claude }
-    $c = Get-Command claude.exe -ErrorAction SilentlyContinue
-    if ($c) { return $c.Source }
-    return $null
-}
-
-function Install-Claude {
-    Say-Step 'Claude Code'
-    if (Find-Claude) { Say-Good 'Claude Code is already installed'; return }
-    $rc = Invoke-Live (Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe') @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', '& ([scriptblock]::Create((Invoke-RestMethod https://claude.ai/install.ps1))) stable')
-    if (-not (Find-Claude)) { Stop-Friendly "The installer of Claude Code did not finish (code $rc). See also https://claude.com/claude-code" }
-    Say-Good 'Claude Code installed'
-}
-
 # ---- Test run after an installation
 function Test-Installation {
     Say-Step 'Test run'
@@ -828,49 +281,15 @@ function Test-Installation {
 # ==========================================================================
 #  The parts that can be installed, and what each button needs
 # ==========================================================================
-# Required = tracking drones in a video needs it. Needs = other parts that must be there first.
-$Parts = @(
-    [pscustomobject]@{ Id = 'python'; Name = 'Python 3.10'; Required = $true; Needs = @()
-        What = 'Runs the program (28 MB). Installed only for your Windows user.'
-        Test = { (Test-Path -LiteralPath $Py) -and ((Get-PythonVersion $Py) -eq '3.10') }; Install = { Install-Python } }
-    [pscustomobject]@{ Id = 'vcredist'; Name = 'Microsoft Visual C++ runtime'; Required = $true; Needs = @()
-        What = 'Windows files that PyTorch needs (25 MB). Windows asks for administrator permission.'
-        Test = { Test-VcRuntime }; Install = { Install-VcRuntime } }
-    [pscustomobject]@{ Id = 'packages'; Name = 'PyTorch and the Python packages'; Required = $true; Needs = @('python', 'vcredist')
-        What = 'The AI library for your graphics card and the other packages. The longest step (up to 3.3 GB).'
-        Test = { Test-Requirements 'requirements.txt' }; Install = { Install-Packages } }
-    [pscustomobject]@{ Id = 'ffmpeg'; Name = 'ffmpeg'; Required = $true; Needs = @()
-        What = 'Reads and writes the videos (115 MB).'
-        Test = { Test-Ffmpeg }; Install = { Install-Ffmpeg } }
-    [pscustomobject]@{ Id = 'weights'; Name = 'Model files'; Required = $true; Needs = @()
-        What = 'The trained detector and tracker, 5 files (445 MB).'
-        Test = { @(Get-WeightList | Where-Object { -not (Test-Path -LiteralPath $_.Path) -or (Get-Item -LiteralPath $_.Path).Length -ne $_.Size }).Count -eq 0 }
-        Install = { Install-Weights } }
-    [pscustomobject]@{ Id = 'toolkit'; Name = 'Evaluation toolkit'; Required = $false; Needs = @()
-        What = 'The official MM-UAV answers (130 MB), for "Score Results" and "Repeat the Experiments".'
-        Test = { Test-Path -LiteralPath $ToolkitOk }; Install = { Install-Toolkit } }
-    [pscustomobject]@{ Id = 'filterpy'; Name = 'filterpy'; Required = $false; Needs = @('python')
-        What = 'A Python package of the OC-SORT tracker, for "Repeat the Experiments".'
-        Test = { Test-Requirements 'requirements-experiments.txt' }; Install = { Install-Filterpy } }
-    [pscustomobject]@{ Id = 'claude'; Name = 'Claude Code'; Required = $false; Needs = @()
-        What = 'An AI assistant that can explain this project. Needs a Claude account.'
-        Test = { $null -ne (Find-Claude) }; Install = { Install-Claude } }
-)
-$Tracking = @('python', 'vcredist', 'packages', 'ffmpeg', 'weights')
-$Actions = @{
-    track       = @{ Title = 'Track Drones in a Video'; Needs = $Tracking }
-    results     = @{ Title = 'Open Results Folder'; Needs = @() }
-    install     = @{ Title = 'Install Dependencies'; Needs = @() }
-    claude      = @{ Title = 'Open Claude Code'; Needs = @('claude') }
-    mmuav       = @{ Title = 'Run MMA-SORT'; Needs = $Tracking }
-    systems     = @{ Title = 'Run with Selected Systems'; Needs = $Tracking }
-    experiments = @{ Title = 'Repeat the Experiments'; Needs = $Tracking + @('toolkit', 'filterpy') }
-    score       = @{ Title = 'Score Results'; Needs = @('python', 'vcredist', 'packages', 'toolkit') }
+# Everything that can be installed is in setup\dependencies.json. "used_by" says there which button needs it.
+$Parts = @(Read-Dependencies)
+$Actions = @{}
+foreach ($a in @('track', 'Track Drones in a Video'), @('results', 'Open Results Folder'), @('install', 'Install Dependencies'), @('claude', 'Open Claude Code'),
+        @('mmuav', 'Run MMA-SORT'), @('systems', 'Run with Selected Systems'), @('experiments', 'Repeat the Experiments'), @('score', 'Score Results')) {
+    $Actions[$a[0]] = @{ Title = $a[1]; Needs = @($Parts | Where-Object { $_.used_by -contains $a[0] } | ForEach-Object { $_.id }) }
 }
-
-function Get-Part([string]$id) { return ($Parts | Where-Object { $_.Id -eq $id }) }
-function Test-Part($part) { try { return [bool](& $part.Test) } catch { return $false } }
-function Get-Missing($ids) { return @($ids | ForEach-Object { Get-Part $_ } | Where-Object { -not (Test-Part $_) }) }
+function Test-Part($part) { try { return [bool](Test-Dependency $part) } catch { return $false } }
+function Get-Missing($ids) { return @($Parts | Where-Object { $ids -contains $_.id } | Where-Object { -not (Test-Part $_) }) }
 
 # Before a button starts its work: is everything there that this button needs? Never installs anything.
 function Confirm-Dependencies([string]$action) {
@@ -965,7 +384,7 @@ function Invoke-Install {
         }
         if ($gaps.Count) { Show-Error ("Please also tick what these need:`n`n" + ($gaps -join "`n")); continue }
         $list = ($chosen | ForEach-Object { '    ' + $_.Name + $(if (Test-Part $_) { '  (already installed, will be checked)' }) }) -join "`n"
-        if (Ask-OkCancel ("These will be installed:`n`n$list`n`nThe first time this takes about 15-30 minutes and needs about 12 GB of disk space.`nThe progress is shown in the black window.`n`nStart now?")) { break }
+        if (Ask-OkCancel ("These will be installed:`n`n$list`n`nThe first time this takes about 10-30 minutes and needs about 12 GB of disk space.`nThe progress is shown in the black window.`n`nStart now?")) { break }
     }
     Install-Chosen $chosen
 }
@@ -974,19 +393,21 @@ function Install-Chosen($chosen) {
     try {
         $free = [math]::Round((New-Object System.IO.DriveInfo ($Root.Substring(0, 1))).AvailableFreeSpace / 1GB, 1)
         Say "  Free disk space: $free GB"
-        if ($chosen.Id -contains 'packages' -and -not (Test-Part (Get-Part 'packages')) -and $free -lt 12) {
+        if ($chosen.Id -contains 'packages' -and -not (Test-Part ($Parts | Where-Object { $_.id -eq 'packages' })) -and $free -lt 12) {
             if (-not (Ask-YesNo "There is only $free GB of free disk space, and about 12 GB are needed.`n`nContinue anyway?" $true)) { return }
         }
     } catch { Say-Warn 'could not measure the free disk space (network folder?)' }
-    New-Item -ItemType Directory -Force -Path $Tools, $Downloads, $InputDir, $OutputDir | Out-Null
+    New-Item -ItemType Directory -Force -Path $Tools, $InputDir, $OutputDir | Out-Null
     $good = @(); $bad = @()
+    # Step 1: download what is missing. Step 2: install from the folder "dependencies".
+    $failed = Save-Dependencies @($chosen | Where-Object { -not (Test-Part $_) })
     foreach ($p in $chosen) {
         $before = Test-Part $p
         try {
+            if ($failed[$p.id]) { Stop-Friendly $failed[$p.id] }
             $gap = @(Get-Missing $p.Needs)
             if ($gap.Count) { Stop-Friendly ('Skipped, because this is missing: ' + (($gap | ForEach-Object { $_.Name }) -join ', ')) }
-            & $p.Install | Out-Null
-            if (-not (Test-Part $p)) { Stop-Friendly 'The installation ended, but the part is still not complete.' }
+            if ($before) { Say-Good "$($p.name) is already installed" } else { Install-Dependency $p }
             $good += "    $($p.Name)" + $(if ($before) { '  (was already installed)' })
         } catch {
             $m = $_.Exception.Message -replace '^FRIENDLY:', ''
@@ -995,11 +416,10 @@ function Install-Chosen($chosen) {
         }
     }
     # Everything for tracking is there: prove it with a tiny test video.
-    if (($chosen | Where-Object { $_.Required }) -and @(Get-Missing $Tracking).Count -eq 0) {
+    if (($chosen | Where-Object { $_.Required }) -and @(Get-Missing $Actions['track'].Needs).Count -eq 0) {
         try { Test-Installation; $good += '    Test run with a tiny video: passed' }
         catch { $bad += '    Test run: ' + ($_.Exception.Message -replace '^FRIENDLY:', '') }
     }
-    Remove-Item -LiteralPath $Downloads -Recurse -Force -ErrorAction SilentlyContinue
     $text = ''
     if ($good.Count) { $text += "Installed and ready:`n`n" + ($good -join "`n") + "`n`n" }
     if ($bad.Count) { $text += "Failed:`n`n" + ($bad -join "`n") + "`n`nThe details are in the black window and in the 'logs' folder. You can try again with 'Install Dependencies'." }
@@ -1069,7 +489,9 @@ function Invoke-Score {
 }
 
 function Invoke-Claude {
-    $claude = Find-Claude
+    $claude = Join-Path $Tools 'claude\claude.exe'
+    $env:CLAUDE_CODE_GIT_BASH_PATH = Join-Path $Tools 'git\bin\bash.exe'
+    $env:DISABLE_AUTOUPDATER = '1'
     Say '  Opening Claude Code in a new window ...'
     Start-Process -FilePath 'cmd.exe' -WorkingDirectory $Root -ArgumentList ('/k title Claude Code - Drone Tracker && "' + $claude + '"')
 }

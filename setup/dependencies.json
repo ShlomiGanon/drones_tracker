@@ -1,0 +1,174 @@
+{
+ "about": [
+  "Everything the project installs. This file is the only list: the checklist and the checks in START.bat read it, and so does INSTALL.bat of the portable version.",
+  "To add something, add an entry here. Nothing else has to change.",
+  "required: true = tracking drones in a video needs it, it is ticked in the checklist. false = optional.",
+  "used_by: the menu actions that need it: track, mmuav, systems, experiments, score, claude. needs: other entries that must be installed first.",
+  "files: what is downloaded (url, then fallback). Every file is checked with size and sha256, or, with 'list', every file inside the zip with a list of Git SHA-1 values.",
+  "how: pip = a Python wheel | unpack = a zip or tar into the folder 'to' (pick: only these files; skip_top: without the top folder) | copy = the file itself to the path 'to' | self-extract = a 7-Zip .exe into 'to'.",
+  "for: only for these PyTorch builds (cpu, cu118, cu121, cu124, cu128). The build is chosen for the graphics card.",
+  "installed: files or folders that exist when it is installed. For wheels the program looks for the package with this version in Python.",
+  "clear: a folder that is deleted before the installation. test: Python code that must run after it."
+ ],
+ "dependencies": [
+  {
+   "id": "python",
+   "name": "Python 3.10",
+   "version": "3.10.20",
+   "what": "Runs the program. A private copy, only inside this folder.",
+   "required": true,
+   "used_by": ["track", "mmuav", "systems", "experiments", "score"],
+   "needs": [],
+   "source": "python-build-standalone 20260504 on GitHub",
+   "installed": ["tools/python/python.exe"],
+   "clear": "tools/python",
+   "files": [
+    {"file": "cpython-3.10.20+20260504-x86_64-pc-windows-msvc-install_only_stripped.tar.gz", "size": 22258205, "sha256": "eb428f5836f7b3593bdae123c2f8512dac13b4014b372a3da1313debeec9b8e0", "url": "https://github.com/astral-sh/python-build-standalone/releases/download/20260504/cpython-3.10.20%2B20260504-x86_64-pc-windows-msvc-install_only_stripped.tar.gz", "how": "unpack", "to": "tools"}
+   ]
+  },
+  {
+   "id": "vcredist",
+   "name": "Microsoft Visual C++ runtime",
+   "version": "14.42.34433",
+   "what": "Windows files that PyTorch needs. A private copy next to Python.",
+   "required": true,
+   "used_by": ["track", "mmuav", "systems", "experiments", "score"],
+   "needs": ["python"],
+   "source": "PyPI, package msvc-runtime",
+   "installed": ["tools/python/msvcp140.dll", "tools/python/vcruntime140_1.dll"],
+   "files": [
+    {"name": "msvc-runtime", "version": "14.42.34433", "file": "msvc_runtime-14.42.34433-cp310-cp310-win_amd64.whl", "size": 1927398, "sha256": "89574bc376a48e349f97b6dde289367b0a32dedaf3774ef64ed4330e9823e09c", "url": "https://files.pythonhosted.org/packages/15/c9/9d1d4126d374a3f94e3475c5077ec68e08537d15f8f122f70870010be97a/msvc_runtime-14.42.34433-cp310-cp310-win_amd64.whl", "how": "pip"}
+   ]
+  },
+  {
+   "id": "packages",
+   "name": "PyTorch and the Python packages",
+   "version": "PyTorch 2.5.1 (2.7.1 for the RTX 50 series)",
+   "what": "The AI library for your graphics card and the other packages. The longest step.",
+   "required": true,
+   "used_by": ["track", "mmuav", "systems", "experiments", "score"],
+   "needs": ["python", "vcredist"],
+   "source": "download.pytorch.org and PyPI",
+   "installed": [],
+   "test": "import torch, cv2; print('PyTorch', torch.__version__, '- graphics card (CUDA) available:', torch.cuda.is_available())",
+   "files": [
+    {"name": "torch", "version": "2.5.1+cpu", "for": "cpu", "file": "torch-2.5.1+cpu-cp310-cp310-win_amd64.whl", "size": 205451553, "sha256": "df93157482b672892d29134d3fae9d38ba3219702faedd79f407eb36774c56ce", "url": "https://download.pytorch.org/whl/cpu/torch-2.5.1%2Bcpu-cp310-cp310-win_amd64.whl", "fallback": "https://download-r2.pytorch.org/whl/cpu/torch-2.5.1%2Bcpu-cp310-cp310-win_amd64.whl", "how": "pip"},
+    {"name": "torchvision", "version": "0.20.1+cpu", "for": "cpu", "file": "torchvision-0.20.1+cpu-cp310-cp310-win_amd64.whl", "size": 1556425, "sha256": "58773dc7110425ff3ffa462ed32d5522deaed81179b24780136ebc493fb94feb", "url": "https://download.pytorch.org/whl/cpu/torchvision-0.20.1%2Bcpu-cp310-cp310-win_amd64.whl", "fallback": "https://download-r2.pytorch.org/whl/cpu/torchvision-0.20.1%2Bcpu-cp310-cp310-win_amd64.whl", "how": "pip"},
+    {"name": "torch", "version": "2.5.1+cu118", "for": "cu118", "file": "torch-2.5.1+cu118-cp310-cp310-win_amd64.whl", "size": 2700130584, "sha256": "0d8b4ebe8429e8bcaf7ae833531b2949169db788d5ed5accaabb481175c7443c", "url": "https://download.pytorch.org/whl/cu118/torch-2.5.1%2Bcu118-cp310-cp310-win_amd64.whl", "fallback": "https://download-r2.pytorch.org/whl/cu118/torch-2.5.1%2Bcu118-cp310-cp310-win_amd64.whl", "how": "pip"},
+    {"name": "torchvision", "version": "0.20.1+cu118", "for": "cu118", "file": "torchvision-0.20.1+cu118-cp310-cp310-win_amd64.whl", "size": 5303680, "sha256": "cef97b596795536256e58ebad25b70d9544dc7b7603b9891d178b1ea915d9ec1", "url": "https://download.pytorch.org/whl/cu118/torchvision-0.20.1%2Bcu118-cp310-cp310-win_amd64.whl", "fallback": "https://download-r2.pytorch.org/whl/cu118/torchvision-0.20.1%2Bcu118-cp310-cp310-win_amd64.whl", "how": "pip"},
+    {"name": "torch", "version": "2.5.1+cu121", "for": "cu121", "file": "torch-2.5.1+cu121-cp310-cp310-win_amd64.whl", "size": 2449372784, "sha256": "9b22d6d98aa56f9317902dec0e066814a6edba1aada90110ceea2bb0678df22f", "url": "https://download.pytorch.org/whl/cu121/torch-2.5.1%2Bcu121-cp310-cp310-win_amd64.whl", "fallback": "https://download-r2.pytorch.org/whl/cu121/torch-2.5.1%2Bcu121-cp310-cp310-win_amd64.whl", "how": "pip"},
+    {"name": "torchvision", "version": "0.20.1+cu121", "for": "cu121", "file": "torchvision-0.20.1+cu121-cp310-cp310-win_amd64.whl", "size": 6063665, "sha256": "4cb1e44c1f7a4992f6d38a15633a1e694c093f1c52f3a036b1a719968031507a", "url": "https://download.pytorch.org/whl/cu121/torchvision-0.20.1%2Bcu121-cp310-cp310-win_amd64.whl", "fallback": "https://download-r2.pytorch.org/whl/cu121/torchvision-0.20.1%2Bcu121-cp310-cp310-win_amd64.whl", "how": "pip"},
+    {"name": "torch", "version": "2.5.1+cu124", "for": "cu124", "file": "torch-2.5.1+cu124-cp310-cp310-win_amd64.whl", "size": 2510729365, "sha256": "6f99d8459369cfd6661c2aee14787592fe50156a33faf9ef643ba04e42d6543f", "url": "https://download.pytorch.org/whl/cu124/torch-2.5.1%2Bcu124-cp310-cp310-win_amd64.whl", "fallback": "https://download-r2.pytorch.org/whl/cu124/torch-2.5.1%2Bcu124-cp310-cp310-win_amd64.whl", "how": "pip"},
+    {"name": "torchvision", "version": "0.20.1+cu124", "for": "cu124", "file": "torchvision-0.20.1+cu124-cp310-cp310-win_amd64.whl", "size": 6143074, "sha256": "b18c35fad1199d027f1b4a7a7027bbf8ab5e8d1dc6feb72431c2efaa58551c64", "url": "https://download.pytorch.org/whl/cu124/torchvision-0.20.1%2Bcu124-cp310-cp310-win_amd64.whl", "fallback": "https://download-r2.pytorch.org/whl/cu124/torchvision-0.20.1%2Bcu124-cp310-cp310-win_amd64.whl", "how": "pip"},
+    {"name": "torch", "version": "2.7.1+cu128", "for": "cu128", "file": "torch-2.7.1+cu128-cp310-cp310-win_amd64.whl", "size": 3273064440, "sha256": "5174f02de8ca14df87c8e333c4c39cf3ce93a323c9d470d690301d110a053b3c", "url": "https://download.pytorch.org/whl/cu128/torch-2.7.1%2Bcu128-cp310-cp310-win_amd64.whl", "fallback": "https://download-r2.pytorch.org/whl/cu128/torch-2.7.1%2Bcu128-cp310-cp310-win_amd64.whl", "how": "pip"},
+    {"name": "torchvision", "version": "0.22.1+cu128", "for": "cu128", "file": "torchvision-0.22.1+cu128-cp310-cp310-win_amd64.whl", "size": 7638365, "sha256": "ad48ba3c3ffd48027e3a8de42fcea131a53a524ee9416ca4efb22f9ac6b7328d", "url": "https://download.pytorch.org/whl/cu128/torchvision-0.22.1%2Bcu128-cp310-cp310-win_amd64.whl", "fallback": "https://download-r2.pytorch.org/whl/cu128/torchvision-0.22.1%2Bcu128-cp310-cp310-win_amd64.whl", "how": "pip"},
+    {"name": "sympy", "version": "1.13.1", "for": "cpu cu118 cu121 cu124", "file": "sympy-1.13.1-py3-none-any.whl", "size": 6189177, "sha256": "db36cdc64bf61b9b24578b6f7bab1ecdd2452cf008f34faa33776680c26d66f8", "url": "https://files.pythonhosted.org/packages/b2/fe/81695a1aa331a842b582453b605175f419fe8540355886031328089d840a/sympy-1.13.1-py3-none-any.whl", "how": "pip"},
+    {"name": "sympy", "version": "1.14.0", "for": "cu128", "file": "sympy-1.14.0-py3-none-any.whl", "size": 6299353, "sha256": "e091cc3e99d2141a0ba2847328f5479b05d94a6635cb96148ccb3f34671bd8f5", "url": "https://files.pythonhosted.org/packages/a2/09/77d55d46fd61b4a135c444fc97158ef34a095e5681d0a6c10b75bf356191/sympy-1.14.0-py3-none-any.whl", "how": "pip"},
+    {"name": "filelock", "version": "4.1.0", "file": "filelock-4.1.0-py3-none-any.whl", "size": 133003, "sha256": "2ce9818e3e2d8f284c1a964414447ef148d42a5fd5e2a477a7118e574b293ec1", "url": "https://files.pythonhosted.org/packages/ee/86/032133892a5de43b5a98200b01aadcad68cc255e274a762f08b8a76d2912/filelock-4.1.0-py3-none-any.whl", "how": "pip"},
+    {"name": "fsspec", "version": "2026.9.0", "file": "fsspec-2026.9.0-py3-none-any.whl", "size": 221738, "sha256": "8dd6e646e99ea382bd85f97a45e6b526a442d79423a7dc673f1e2756d05fcb5f", "url": "https://files.pythonhosted.org/packages/6c/c0/a98505f18594f1bce828bb159cec0fcf9860562f1a2c85913409fc8f3d9e/fsspec-2026.9.0-py3-none-any.whl", "how": "pip"},
+    {"name": "Jinja2", "version": "3.1.6", "file": "jinja2-3.1.6-py3-none-any.whl", "size": 134899, "sha256": "85ece4451f492d0c13c5dd7c13a64681a86afae63a5f347908daf103ce6d2f67", "url": "https://files.pythonhosted.org/packages/62/a1/3d680cbfd5f4b8f15abc1d571870c5fc3e594bb582bc3b64ea099db13e56/jinja2-3.1.6-py3-none-any.whl", "how": "pip"},
+    {"name": "MarkupSafe", "version": "3.0.4", "file": "markupsafe-3.0.4-cp310-cp310-win_amd64.whl", "size": 14329, "sha256": "5c22873ad1f0532ba40fa1727f3c0fc1bbbaab6d373d4cbe3f0dc74b2e2521c7", "url": "https://files.pythonhosted.org/packages/50/50/394a1c61c9b9972cb4f76875c332af7109bd39bdad09d3a0ec5327a339dc/markupsafe-3.0.4-cp310-cp310-win_amd64.whl", "how": "pip"},
+    {"name": "mpmath", "version": "1.3.0", "file": "mpmath-1.3.0-py3-none-any.whl", "size": 536198, "sha256": "a0b2b9fe80bbcd81a6647ff13108738cfb482d481d826cc0e02f5b35e5c88d2c", "url": "https://files.pythonhosted.org/packages/43/e3/7d92a15f894aa0c9c4b49b8ee9ac9850d6e63b03c9c32c0367a13ae62209/mpmath-1.3.0-py3-none-any.whl", "how": "pip"},
+    {"name": "networkx", "version": "3.4.2", "file": "networkx-3.4.2-py3-none-any.whl", "size": 1723263, "sha256": "df5d4365b724cf81b8c6a7312509d0c22386097011ad1abe274afd5e9d3bbc5f", "url": "https://files.pythonhosted.org/packages/b9/54/dd730b32ea14ea797530a4479b2ed46a6fb250f682a9cfb997e968bf0261/networkx-3.4.2-py3-none-any.whl", "how": "pip"},
+    {"name": "typing_extensions", "version": "4.16.0", "file": "typing_extensions-4.16.0-py3-none-any.whl", "size": 45571, "sha256": "481caa481374e813c1b176ada14e97f1f67a4539ce9cfeb3f350d78d6370c2e8", "url": "https://files.pythonhosted.org/packages/49/d3/b8441a820a491ddfc024b0b0cf0393375b75ea13866d9c66727e54c2fc80/typing_extensions-4.16.0-py3-none-any.whl", "how": "pip"},
+    {"name": "colorama", "version": "0.4.6", "file": "colorama-0.4.6-py2.py3-none-any.whl", "size": 25335, "sha256": "4f1d9991f5acc0ca119f9d443620b77f9d6b33703e51011c16baf57afb285fc6", "url": "https://files.pythonhosted.org/packages/d1/d6/3965ed04c63042e047cb6a3e6ed1a63a35087b6a609aa3a15ed8ac56c221/colorama-0.4.6-py2.py3-none-any.whl", "how": "pip"},
+    {"name": "contourpy", "version": "1.3.2", "file": "contourpy-1.3.2-cp310-cp310-win_amd64.whl", "size": 221188, "sha256": "c440093bbc8fc21c637c03bafcbef95ccd963bc6e0514ad887932c18ca2a759a", "url": "https://files.pythonhosted.org/packages/54/ec/5162b8582f2c994721018d0c9ece9dc6ff769d298a8ac6b6a652c307e7df/contourpy-1.3.2-cp310-cp310-win_amd64.whl", "how": "pip"},
+    {"name": "cycler", "version": "0.12.1", "file": "cycler-0.12.1-py3-none-any.whl", "size": 8321, "sha256": "85cef7cff222d8644161529808465972e51340599459b8ac3ccbac5a854e0d30", "url": "https://files.pythonhosted.org/packages/e7/05/c19819d5e3d95294a6f5947fb9b9629efb316b96de511b418c53d245aae6/cycler-0.12.1-py3-none-any.whl", "how": "pip"},
+    {"name": "fonttools", "version": "4.65.0", "file": "fonttools-4.65.0-cp310-cp310-win_amd64.whl", "size": 1633354, "sha256": "5c1700a60e4ff23a0425d5a64abf43d092e6b55071354825781faf255904dcb4", "url": "https://files.pythonhosted.org/packages/aa/c2/e959385b4626989b25b82b9f4f99e7c3ac68377d6846b376239b6f126966/fonttools-4.65.0-cp310-cp310-win_amd64.whl", "how": "pip"},
+    {"name": "kiwisolver", "version": "1.5.1", "file": "kiwisolver-1.5.1-cp310-cp310-win_amd64.whl", "size": 70643, "sha256": "96c30002424670b5e1e46495c2b8cbffef39cf77c1d79e76462029d50339785b", "url": "https://files.pythonhosted.org/packages/1c/d9/211e016f8aa5b5bf496dd3bd7ebab4b73b22d91f025f25e20156a44a77fc/kiwisolver-1.5.1-cp310-cp310-win_amd64.whl", "how": "pip"},
+    {"name": "lap", "version": "0.5.12", "file": "lap-0.5.12-cp310-cp310-win_amd64.whl", "size": 1477867, "sha256": "2d6e137e1beb779fcd6a42968feb6a122fdddf72e5b58d865191c31a01ba6804", "url": "https://files.pythonhosted.org/packages/e7/a2/9af5372d383310174f1a9e429da024ae2eaa762e6ee3fc59bdc936a1f6db/lap-0.5.12-cp310-cp310-win_amd64.whl", "how": "pip"},
+    {"name": "loguru", "version": "0.7.2", "file": "loguru-0.7.2-py3-none-any.whl", "size": 62549, "sha256": "003d71e3d3ed35f0f8984898359d65b79e5b21943f78af86aa5491210429b8eb", "url": "https://files.pythonhosted.org/packages/03/0a/4f6fed21aa246c6b49b561ca55facacc2a44b87d65b8b92362a8e99ba202/loguru-0.7.2-py3-none-any.whl", "how": "pip"},
+    {"name": "matplotlib", "version": "3.10.9", "file": "matplotlib-3.10.9-cp310-cp310-win_amd64.whl", "size": 8199701, "sha256": "82834c3c292d24d3a8aae77cd2d20019de69d692a34a970e4fdb8d33e2ea3dda", "url": "https://files.pythonhosted.org/packages/75/77/5acecfe672ba0fa1b8c0454f69ce155d1e6fc5852fa7206bf9afaf767121/matplotlib-3.10.9-cp310-cp310-win_amd64.whl", "how": "pip"},
+    {"name": "numpy", "version": "1.26.4", "file": "numpy-1.26.4-cp310-cp310-win_amd64.whl", "size": 15808905, "sha256": "b97fe8060236edf3662adfc2c633f56a08ae30560c56310562cb4f95500022d5", "url": "https://files.pythonhosted.org/packages/19/77/538f202862b9183f54108557bfda67e17603fc560c384559e769321c9d92/numpy-1.26.4-cp310-cp310-win_amd64.whl", "how": "pip"},
+    {"name": "opencv-python", "version": "4.10.0.84", "file": "opencv_python-4.10.0.84-cp37-abi3-win_amd64.whl", "size": 38842521, "sha256": "32dbbd94c26f611dc5cc6979e6b7aa1f55a64d6b463cc1dcd3c95505a63e48fe", "url": "https://files.pythonhosted.org/packages/ec/6c/fab8113424af5049f85717e8e527ca3773299a3c6b02506e66436e19874f/opencv_python-4.10.0.84-cp37-abi3-win_amd64.whl", "how": "pip"},
+    {"name": "packaging", "version": "26.3", "file": "packaging-26.3-py3-none-any.whl", "size": 129956, "sha256": "d7193f7c8e4e93f444fde0262bf90af30e16fa0ad0ad44cb553c87339b23cd1c", "url": "https://files.pythonhosted.org/packages/63/34/ba1c580383c9eada3711951fef0795c80b829a078d72188184bcab9dd527/packaging-26.3-py3-none-any.whl", "how": "pip"},
+    {"name": "pillow", "version": "10.4.0", "file": "pillow-10.4.0-cp310-cp310-win_amd64.whl", "size": 2554487, "sha256": "ecd85a8d3e79cd7158dec1c9e5808e821feea088e2f69a974db5edf84dc53141", "url": "https://files.pythonhosted.org/packages/f4/72/0203e94a91ddb4a9d5238434ae6c1ca10e610e8487036132ea9bf806ca2a/pillow-10.4.0-cp310-cp310-win_amd64.whl", "how": "pip"},
+    {"name": "pycocotools", "version": "2.0.8", "file": "pycocotools-2.0.8-cp310-cp310-win_amd64.whl", "size": 84484, "sha256": "889edd2dbf61f4d2fe77c2e8e5608476903d1911d2ed00f9911354eff23f2423", "url": "https://files.pythonhosted.org/packages/8d/06/b9bdedfdcbf2fb5ba55252f1a5ff5e8e02ae204fe392f7b4f5babbc14a2a/pycocotools-2.0.8-cp310-cp310-win_amd64.whl", "how": "pip"},
+    {"name": "pyparsing", "version": "3.3.3", "file": "pyparsing-3.3.3-py3-none-any.whl", "size": 126420, "sha256": "ece8c00a69cf01b45d0b1dedabb469c90d8caf996d4fda40f147627a122849a4", "url": "https://files.pythonhosted.org/packages/38/bb/d215ee7c73b61497b28a5503f9f53523f294fcc936762b7caf90e0c1c2b5/pyparsing-3.3.3-py3-none-any.whl", "how": "pip"},
+    {"name": "python-dateutil", "version": "3.0.0", "file": "python_dateutil-3.0.0-py2.py3-none-any.whl", "size": 94659, "sha256": "3c79630202e4152c6add678446984236efe4f57e84d8e892aab0637bab82e9fd", "url": "https://files.pythonhosted.org/packages/5a/17/cebee01d1c0c1441174cf0456ddc91b280d79acb65340c05e41d77866ee8/python_dateutil-3.0.0-py2.py3-none-any.whl", "how": "pip"},
+    {"name": "scipy", "version": "1.13.1", "file": "scipy-1.13.1-cp310-cp310-win_amd64.whl", "size": 46210588, "sha256": "2831f0dc9c5ea9edd6e51e6e769b655f08ec6db6e2e10f86ef39bd32eb11da54", "url": "https://files.pythonhosted.org/packages/12/30/df7a8fcc08f9b4a83f5f27cfaaa7d43f9a2d2ad0b6562cced433e5b04e31/scipy-1.13.1-cp310-cp310-win_amd64.whl", "how": "pip"},
+    {"name": "six", "version": "1.17.0", "file": "six-1.17.0-py2.py3-none-any.whl", "size": 11050, "sha256": "4721f391ed90541fddacab5acf947aa0d3dc7d27b2e1e8eda2be8970586c3274", "url": "https://files.pythonhosted.org/packages/b7/ce/149a00dd41f10bc29e5921b496af8b574d8413afcd5e30dfa0ed46c2cc5e/six-1.17.0-py2.py3-none-any.whl", "how": "pip"},
+    {"name": "tabulate", "version": "0.9.0", "file": "tabulate-0.9.0-py3-none-any.whl", "size": 35252, "sha256": "024ca478df22e9340661486f85298cff5f6dcdba14f3813e8830015b9ed1948f", "url": "https://files.pythonhosted.org/packages/40/44/4a5f08c96eb108af5cb50b41f76142f0afa346dfa99d5296fe7202a11854/tabulate-0.9.0-py3-none-any.whl", "how": "pip"},
+    {"name": "thop", "version": "0.1.1.post2209072238", "file": "thop-0.1.1.post2209072238-py3-none-any.whl", "size": 15443, "sha256": "01473c225231927d2ad718351f78ebf7cffe6af3bed464c4f1ba1ef0f7cdda27", "url": "https://files.pythonhosted.org/packages/bb/0f/72beeab4ff5221dc47127c80f8834b4bcd0cb36f6ba91c0b1d04a1233403/thop-0.1.1.post2209072238-py3-none-any.whl", "how": "pip"},
+    {"name": "tqdm", "version": "4.66.5", "file": "tqdm-4.66.5-py3-none-any.whl", "size": 78351, "sha256": "90279a3770753eafc9194a0364852159802111925aa30eb3f9d85b0e805ac7cd", "url": "https://files.pythonhosted.org/packages/48/5d/acf5905c36149bbaec41ccf7f2b68814647347b72075ac0b1fe3022fdc73/tqdm-4.66.5-py3-none-any.whl", "how": "pip"},
+    {"name": "tzdata", "version": "2026.6", "file": "tzdata-2026.6-py2.py3-none-any.whl", "size": 348210, "sha256": "0a10eec6e13ef16b627fabed9a5f2ba61a62b1c67f327305f4e7e412a70b4aec", "url": "https://files.pythonhosted.org/packages/0a/66/9a06c2227fedfd4919f0eaaa8b94377d9730882a7e4f95823c9a331ab5e1/tzdata-2026.6-py2.py3-none-any.whl", "how": "pip"},
+    {"name": "win32_setctime", "version": "1.2.1", "file": "win32_setctime-1.2.1-py3-none-any.whl", "size": 4215, "sha256": "a9edc685b35414bec69392c866ed82456ad125ac4a6a4b703ec1d8b462d4f477", "url": "https://files.pythonhosted.org/packages/bd/df/5593480bc1e932eeae28e4fa182ab68174edd0d77409ced3b6491d02d1d5/win32_setctime-1.2.1-py3-none-any.whl", "how": "pip"}
+   ]
+  },
+  {
+   "id": "ffmpeg",
+   "name": "ffmpeg",
+   "version": "9.0.2 essentials",
+   "what": "Reads and writes the videos.",
+   "required": true,
+   "used_by": ["track", "mmuav", "systems", "experiments"],
+   "needs": [],
+   "source": "gyan.dev, on GitHub",
+   "installed": ["tools/ffmpeg/ffmpeg.exe", "tools/ffmpeg/ffprobe.exe"],
+   "files": [
+    {"file": "ffmpeg-9.0.2-essentials_build.zip", "size": 114768076, "sha256": "60f467265b1e312373dbcd92200c2618a74850f98d3d078e94296bb3fa2047ba", "url": "https://github.com/GyanD/codexffmpeg/releases/download/9.0.2/ffmpeg-9.0.2-essentials_build.zip", "fallback": "https://www.gyan.dev/ffmpeg/builds/packages/ffmpeg-9.0.2-essentials_build.zip", "how": "unpack", "to": "tools/ffmpeg", "pick": ["ffmpeg.exe", "ffprobe.exe"]}
+   ]
+  },
+  {
+   "id": "weights",
+   "name": "Model files",
+   "version": "weights-v1",
+   "what": "The trained detector and tracker, 5 files.",
+   "required": true,
+   "used_by": ["track", "mmuav", "systems", "experiments"],
+   "needs": [],
+   "source": "release weights-v1 of this project; originals: https://drive.google.com/drive/folders/1MaQk8MA_63wHam6Bwr44NYHIg4pPl1qd",
+   "installed": [],
+   "files": [
+    {"file": "pretrained__multi_uav-ir.t7", "size": 14489310, "sha256": "13b64ac1c4469cbd1e4fa1d052d6b7689891de7ce74da07cf09ce8b1f4c09614", "url": "https://github.com/ShlomiGanon/drones_tracker/releases/download/weights-v1/pretrained__multi_uav-ir.t7", "how": "copy", "to": "repo/weights/pretrained/multi_uav-ir.t7"},
+    {"file": "pretrained__multi_uav-rgb.t7", "size": 14491078, "sha256": "175736d7546e1739a71e55ab0c218529d40d1837fac221ab50db33cd7c13ce61", "url": "https://github.com/ShlomiGanon/drones_tracker/releases/download/weights-v1/pretrained__multi_uav-rgb.t7", "how": "copy", "to": "repo/weights/pretrained/multi_uav-rgb.t7"},
+    {"file": "YOLOX_outputs__yolox_s_2_def-tuning-fusion-head__best_ckpt.pth.tar", "size": 107735323, "sha256": "fb8db177e5ef926378db6f24e805b054d7e52ae3bd425ded774e2faced8e5b51", "url": "https://github.com/ShlomiGanon/drones_tracker/releases/download/weights-v1/YOLOX_outputs__yolox_s_2_def-tuning-fusion-head__best_ckpt.pth.tar", "how": "copy", "to": "repo/weights/YOLOX_outputs/yolox_s_2_def-tuning-fusion-head/best_ckpt.pth.tar"},
+    {"file": "YOLOX_outputs__yolox_s_2_stn-tuning-fusion-head__best_ckpt.pth.tar", "size": 185247135, "sha256": "f9e60347f56611602666ef285ddad86d82d7e57fd20b38e888c9f9e3bab3e6d7", "url": "https://github.com/ShlomiGanon/drones_tracker/releases/download/weights-v1/YOLOX_outputs__yolox_s_2_stn-tuning-fusion-head__best_ckpt.pth.tar", "how": "copy", "to": "repo/weights/YOLOX_outputs/yolox_s_2_stn-tuning-fusion-head/best_ckpt.pth.tar"},
+    {"file": "YOLOX_outputs__yolox_s_2_stream__best_ckpt.pth.tar", "size": 143674141, "sha256": "efa191ac3abfe7a2d1d74416417ba12172e22441e9feb0645ad10c9e16fcdf92", "url": "https://github.com/ShlomiGanon/drones_tracker/releases/download/weights-v1/YOLOX_outputs__yolox_s_2_stream__best_ckpt.pth.tar", "how": "copy", "to": "repo/weights/YOLOX_outputs/yolox_s_2_stream/best_ckpt.pth.tar"}
+   ]
+  },
+  {
+   "id": "toolkit",
+   "name": "Evaluation toolkit",
+   "version": "a468fb6",
+   "what": "The official MM-UAV answers, for \"Score Results\" and \"Repeat the Experiments\".",
+   "required": false,
+   "used_by": ["score", "experiments"],
+   "needs": [],
+   "source": "the paper's authors, on GitHub",
+   "installed": ["repo/evaluation/data/gt"],
+   "files": [
+    {"file": "toolkit.zip", "list": "setup/upstream_toolkit.sha1", "url": "https://codeload.github.com/JJGU2291/MM-UAV-Evaluation-ToolKit/zip/a468fb66db9e67c00357e1bd3f169745c389bab7", "how": "unpack", "to": "repo/evaluation", "skip_top": true}
+   ]
+  },
+  {
+   "id": "filterpy",
+   "name": "filterpy",
+   "version": "2.0.0",
+   "what": "A Python package of the OC-SORT tracker, for \"Repeat the Experiments\".",
+   "required": false,
+   "used_by": ["experiments"],
+   "needs": ["python"],
+   "source": "PyPI",
+   "installed": [],
+   "files": [
+    {"name": "filterpy", "version": "2.0.0", "file": "filterpy-2.0.0-py3-none-any.whl", "size": 111361, "sha256": "c5028eaf31a7181d2d5565a5447e9b1cda746c99b317f62d89018fc791ef1f7e", "url": "https://files.pythonhosted.org/packages/e0/1e/6e6eee6502254e9e2d9d8677967779542500c00923345acdd806280d51a7/filterpy-2.0.0-py3-none-any.whl", "how": "pip"}
+   ]
+  },
+  {
+   "id": "claude",
+   "name": "Claude Code",
+   "version": "2.1.352",
+   "what": "An AI assistant that can explain this project. Needs a Claude account and the internet.",
+   "required": false,
+   "used_by": ["claude"],
+   "needs": [],
+   "source": "downloads.claude.ai, and Git for Windows (Claude Code uses it) on GitHub",
+   "installed": ["tools/claude/claude.exe", "tools/git/bin/bash.exe"],
+   "files": [
+    {"file": "claude.exe", "size": 321807008, "sha256": "4302cbd6697cfa9e0d91c268092968c0b1b0b4e4a3865000d87e0d8c8381a7e7", "url": "https://downloads.claude.ai/claude-code-releases/2.1.352/win32-x64/claude.exe", "how": "copy", "to": "tools/claude/claude.exe"},
+    {"file": "PortableGit-2.56.0.4-64-bit.7z.exe", "size": 60087472, "sha256": "b1f3e52216e2ed6882d1bebfd4d3fdf319bec40d2edbbf9fd26ec4fd3fce7ed1", "url": "https://github.com/git-for-windows/git/releases/download/v2.56.0.windows.4/PortableGit-2.56.0.4-64-bit.7z.exe", "fallback": "https://registry.npmmirror.com/-/binary/git-for-windows/v2.56.0.windows.4/PortableGit-2.56.0.4-64-bit.7z.exe", "how": "self-extract", "to": "tools/git"}
+   ]
+  }
+ ]
+}
