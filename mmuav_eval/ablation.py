@@ -222,7 +222,7 @@ def main():
     ap.add_argument("--workers", type=int, default=6)
     ap.add_argument("--notes")
     a = ap.parse_args()
-    a.command = ".venv/Scripts/python.exe -m mmuav_eval.ablation"
+    a.command = "tools/python/python.exe -m mmuav_eval.ablation"
     return {"same": same, "time": timing, "plan": plan, "track": track, "score": score}[a.action](a)
 
 

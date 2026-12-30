@@ -14,7 +14,7 @@ All values were read from the source in the last column, checked 08/11/2026.
 | Official commit used | `5051e4451a2b66dba9128fb0f766832152e7d120`, 18/03/2026 (tag `upstream-original`) | `git log` of the clone |
 | Project page | https://xuefeng-zhu5.github.io/MM-UAV/ (source: https://github.com/xuefeng-zhu5/MM-UAV, commit `5e79a57c3358a049346dce4c26062b362d9c85e5`; the local copy formerly in `docs\archive\` was removed on 2026-11-09 because it is public) | repo README |
 | Evaluation toolkit | https://github.com/JJGU2291/MM-UAV-Evaluation-ToolKit, commit `a468fb66db9e67c00357e1bd3f169745c389bab7` (27/11/2025) | repo README; `git log` of the clone |
-| Weights | Google Drive folder https://drive.google.com/drive/folders/1MaQk8MA_63wHam6Bwr44NYHIg4pPl1qd (5 files, SHA256 in `repo\checksums.txt`) | repo README |
+| Weights | Google Drive folder https://drive.google.com/drive/folders/1MaQk8MA_63wHam6Bwr44NYHIg4pPl1qd (5 files, SHA256 in `setup\dependencies.json`) | repo README |
 | Dataset | Baidu Disk https://pan.baidu.com/s/1xYzvams9X972rGBm-RgY_g?pwd=mmmm (extraction code `mmmm`), ~400 GB extracted; not downloaded | repo README |
 | YouTube video | none found: no link on the project page, in the repo README or on arXiv; YouTube searches "MM-UAV tri-modal dataset tracking unmanned aerial vehicles" and "\"MMA-SORT\" UAV" returned no video of this work | youtube.com search; project page repo (xuefeng-zhu5/MM-UAV @ 5e79a57) |
 | Citations – Google Scholar | 6 ("Cited by 6") | Google Scholar search for the exact title |

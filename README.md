@@ -11,8 +11,9 @@ It runs **MMA-SORT**, the tracker from the research paper
 
 > **Which version is this?** This is the **installed version** (branch `main`): you download the project, and
 > `START.bat` downloads and installs what you choose on this PC.
-> There is also a [portable version](https://github.com/ShlomiGanon/drones_tracker/tree/portable-version): one folder
-> that holds everything, Python included, and works without the internet after it was made.
+> There is also a [portable version](https://github.com/ShlomiGanon/drones_tracker/tree/portable-version): its installer
+> puts this same project and all installation files into one folder, which then works without the internet. In such a
+> folder, skip section 2: nothing has to be downloaded any more.
 
 ---
 
@@ -23,11 +24,10 @@ It runs **MMA-SORT**, the tracker from the research paper
 2. Move the extracted folder to `C:\` and rename it to **`drone-tracker`**, so that you have
    `C:\drone-tracker\START.bat`.
 3. Double-click **`START.bat`**. A window with buttons opens.
-4. Click **Install Dependencies**, then **Install**. The first time takes about 15-30 minutes.
+4. Click **Install Dependencies**, then **Install**. The first time takes about 10-30 minutes.
 5. Click **Track Drones in a Video** and choose your video.
 
-No GitHub account and no typing are needed. Administrator rights are needed only if the Microsoft Visual C++ runtime is
-missing on the PC.
+No GitHub account, no administrator rights and no typing are needed. Everything stays inside the project folder.
 
 ---
 
@@ -39,19 +39,18 @@ missing on the PC.
 4. [Using the main window](#4-using-the-main-window)
 5. [Your results](#5-your-results)
 6. [Repeating the experiments](#6-repeating-the-experiments)
-7. [Getting the model files](#7-getting-the-model-files)
-8. [Fixing common problems](#8-fixing-common-problems)
-9. [Moving or removing the program](#9-moving-or-removing-the-program)
-10. [What is in this folder](#10-what-is-in-this-folder)
-11. [For the project owner](#11-for-the-project-owner)
-12. [Credits](#12-credits)
+7. [Fixing common problems](#7-fixing-common-problems)
+8. [Moving or removing the program](#8-moving-or-removing-the-program)
+9. [What is in this folder](#9-what-is-in-this-folder)
+10. [For the project owner](#10-for-the-project-owner)
+11. [Credits](#11-credits)
 
 ---
 
 ## 1. What you need
 
 - **Windows 10 or 11, 64-bit.**
-- **An internet connection** for the installation. It downloads about 3-4 GB.
+- **An internet connection** for the installation. It downloads about 3-4 GB. A folder made by the portable version needs none.
 - **About 12 GB of free disk space.**
 - **Recommended: an NVIDIA graphics card.** Without one everything still works, but tracking is very slow.
 
@@ -102,11 +101,11 @@ git clone https://github.com/ShlomiGanon/drones_tracker.git C:\drone-tracker
 
    | Part | What it is for | Size |
    |---|---|---|
-   | Python 3.10 | Runs the program. The official installer, only for your Windows user. The project gets its own Python folder (`.venv`). | 28 MB |
-   | Microsoft Visual C++ runtime | Windows files that PyTorch needs. Most PCs already have them. If not, Windows asks for permission: click **Yes**. | 25 MB |
+   | Python 3.10 | Runs the program. A private copy in `tools\python`; nothing is registered in Windows. | 22 MB |
+   | Microsoft Visual C++ runtime | Windows files that PyTorch needs. A private copy next to Python. | 2 MB |
    | PyTorch and the Python packages | The AI library that matches your graphics card, and the other packages. **The longest step.** | 2.5 GB with an NVIDIA card, 3.3 GB for the RTX 50 series, 0.3 GB without a card |
-   | ffmpeg | Reads and writes the videos. | 115 MB |
-   | Model files | The trained detector and tracker, see [section 7](#7-getting-the-model-files). | 445 MB |
+   | ffmpeg | Reads and writes the videos. | 110 MB |
+   | Model files | The trained detector and tracker, 5 files. | 445 MB |
 
    These are **optional and not required**. Tick them only if you want them:
 
@@ -114,12 +113,17 @@ git clone https://github.com/ShlomiGanon/drones_tracker.git C:\drone-tracker
    |---|---|---|
    | Evaluation toolkit | The official answers of the MM-UAV test set, for **Score Results** and **Repeat the Experiments**. | 130 MB |
    | filterpy | A Python package of the OC-SORT tracker, for **Repeat the Experiments**. | 1 MB |
-   | Claude Code | An AI assistant that can explain this project. Needs a Claude account. | about 320 MB |
+   | Claude Code | An AI assistant that can explain this project. Needs a Claude account and the internet. The size includes a private copy of Git, which it uses. | 380 MB |
 
 4. Click **Install** and confirm. Nothing is installed before that. At the end a window lists what was installed and
    what failed, and the program tracks a tiny made-up video to prove that it works.
 
 You can open the checklist again at any time, to add a part or to repair one.
+
+**How it works:** an installation always has two steps. First the files that are missing are downloaded into the folder
+`dependencies` and checked. Then they are installed from there into `tools` and `repo`. A file that is already in
+`dependencies` and correct is not downloaded again, so with a full folder no internet is needed. If a file is missing or
+damaged and cannot be downloaded, the window at the end names it.
 
 > **On a PC that clears drive C: at every restart** (common in computer labs), Python and the packages are erased too.
 > Copy your results out of `data\output` before you shut down. There the
@@ -199,8 +203,8 @@ login. If you stop the run, the same choice continues where it stopped. The tabl
 The same without the window, from the project folder:
 
 ```bat
-.venv\Scripts\python.exe -m mmuav_eval.experiments plan --seqs 0335
-.venv\Scripts\python.exe -m mmuav_eval.experiments run --seqs 0335
+tools\python\python.exe -m mmuav_eval.experiments plan --seqs 0335
+tools\python\python.exe -m mmuav_eval.experiments run --seqs 0335
 ```
 
 All settings, the scripts of our runs and what each table row means:
@@ -208,79 +212,46 @@ All settings, the scripts of our runs and what each table row means:
 
 ---
 
-## 7. Getting the model files
-
-The 5 model files (the "brain" of the tracker, about 445 MB) are too big for normal Git, so they are attached to the
-[`weights-v1` release](https://github.com/ShlomiGanon/drones_tracker/releases/tag/weights-v1) of this project.
-`START.bat` looks for them in this order, and checks the size and fingerprint (SHA256) of every file:
-
-1. **Already in `repo\weights`?** Then nothing is downloaded.
-2. **Visible on GitHub without a login?** Then they are downloaded. This is the normal case, and you do nothing.
-3. **Otherwise a window asks you to choose.** You will only see it if GitHub does not answer, for example after many
-   downloads from the same network in one hour:
-   - **Yes** = get the files from the authors' page. Their Google Drive folder opens in your browser. Download the
-     files listed in the window, put them anywhere inside `repo\weights`, and click **OK**. Every correct file is
-     moved to its place.
-   - **No** = use a GitHub token, as described below.
-   - **Cancel** = stop. Click **Install Dependencies** later to try again.
-
-### Getting your GitHub token
-
-**Most people never need this.** A token is a long password-like code that tells GitHub who you are.
-
-1. Sign in to GitHub and open
-   [github.com/settings/personal-access-tokens/new](https://github.com/settings/personal-access-tokens/new).
-2. Give it a name, for example `drone tracker`, and choose when it expires.
-3. Under **Repository access**, choose **Public repositories**. No other permission is needed.
-4. Click **Generate token** and copy the code. It starts with `github_pat_` and is shown only once.
-5. Paste it into the **"GitHub token needed"** window and click **OK**.
-
-If you agree to save it, the token is stored encrypted in `github_token.dat`. Only your Windows user on this PC can
-read it, and it is never uploaded to Git. To forget it, delete that file.
-
----
-
-## 8. Fixing common problems
+## 7. Fixing common problems
 
 | What you see | What to do |
 |---|---|
 | "This project cannot run from its current folder" | Move the whole project folder to `C:\drone-tracker` and start `START.bat` again. |
 | "...START.bat was opened from inside a ZIP file" | Right-click the ZIP > **Extract All...**, then use the extracted folder. |
 | "... cannot start, because this is missing" | Click **Install Dependencies**, tick the parts that the window named, and click **Install**. |
-| "Could not download ..." | Check the connection (and any company or college proxy), then click **Install Dependencies** again. |
-| "The ... missing model file(s) cannot be downloaded from GitHub without a login" | Click **Cancel**, wait an hour and click **Install Dependencies**. Or click **Yes** and take the files from the authors' page ([section 7](#7-getting-the-model-files)). |
-| "Installing the packages failed" | Usually a short internet problem or a full disk. Free some space, then click **Install Dependencies**. |
+| "the file dependencies\... is missing (or damaged) and could not be downloaded" | Check the connection (and any company or college proxy), then click **Install Dependencies** again. In a folder of the portable version you can also run `INSTALL.bat` again. |
+| "the installation into Python failed" | Usually a full disk. Free some space, then click **Install Dependencies**. |
 | "Test run: ..." under "Failed" | Click **Install Dependencies** once. If it fails again, look at the newest file in the `logs` folder. |
 | "The tracker could not use the chosen video(s)" | The reason is in the black window. An IR or EVENT input must be of the same flight and at most 2 seconds longer or shorter than the RGB video. |
-| Tracking is very slow | Without an NVIDIA graphics card this is normal. With one, update the NVIDIA driver and click **Install Dependencies**. |
+| Tracking is very slow | Without an NVIDIA graphics card this is normal. With one, update the NVIDIA driver, delete the file `dependencies\pytorch_build.txt`, and click **Install Dependencies**: the PyTorch build for the card is then chosen again. |
 | A window seems to be missing | It may be hidden behind another window. Look at the taskbar. |
 | Anything else | Look at the newest file in the `logs` folder. |
 
 ---
 
-## 9. Moving or removing the program
+## 8. Moving or removing the program
 
-- **Moving it:** close the program, move the whole folder, delete the `.venv` folder in it, and use
-  **Install Dependencies** again. The model files and your results stay.
-- **Removing it:** copy what you want to keep from `data\output`, then delete the project folder. If the program
-  installed Python 3.10 and nothing else uses it, remove it in Windows **Settings > Apps**.
+- **Moving it:** close the program and move the whole folder.
+- **Saving space:** after the installation, the folder `dependencies` is not used any more (3-4 GB). If you delete it, the
+  files are downloaded again when a part has to be installed again.
+- **Removing it:** copy what you want to keep from `data\output`, then delete the project folder. Nothing else was changed
+  on the PC.
 
 ---
 
-## 10. What is in this folder
+## 9. What is in this folder
 
 ```text
 START.bat            <- double-click this. The only file you need to run.
 README.md            this guide
 NOTICE.md            credits and licenses
-requirements.txt     the Python packages
-requirements-experiments.txt   filterpy, only for the experiments
-setup/               settings and file fingerprints that START.bat reads
-  config.txt           GitHub project, release tag, download addresses
+setup/               the installation
+  dependencies.json    the list of everything that can be installed: version, source, size, fingerprint
+  dependencies.ps1     checks, downloads and installs what is in the list
+  download.ps1         only downloads everything (used by the portable version)
 repo/                the tracker: the authors' code (unchanged) + our Windows adapter
   mmuav_adapter/       makes the authors' code run on Windows (no authors' file is changed)
   scripts/             run_video.py (the tracking program) and checks
-  checksums.txt        fingerprints of the 5 model files
   weights/             the model files            (from Install Dependencies, not in Git)
   evaluation/          the optional scoring tool  (from Install Dependencies, not in Git)
 mmuav_eval/          the programs behind the MM-UAV buttons: runs, comparison, ablation, scores
@@ -290,10 +261,9 @@ data/input/          put your videos here                       (not in Git)
 data/output/         results, one folder per run                (not in Git)
 
 Made on your PC (never in Git):
-.venv/               the project's own Python
-tools/ffmpeg/        the video tool (only if it was not already on your PC)
+dependencies/        the downloaded installation files
+tools/               Python, ffmpeg and the optional programs
 logs/                log files
-github_token.dat     a saved token (encrypted), only if you used one
 ```
 
 More reading in `docs/`:
@@ -305,12 +275,12 @@ More reading in `docs/`:
 **Advanced - command line:** after the installation, you can also run the tracker directly from the project folder:
 
 ```bat
-.venv\Scripts\python.exe repo\scripts\run_video.py --help
+tools\python\python.exe repo\scripts\run_video.py --help
 ```
 
 ---
 
-## 11. For the project owner
+## 10. For the project owner
 
 The model files must stay attached to the release **`weights-v1`**, with exactly these names. Both versions of the
 project download them from there, so do not delete the release or its tag.
@@ -323,14 +293,16 @@ project download them from there, so do not delete the release or its tag.
 | `YOLOX_outputs__yolox_s_2_stn-tuning-fusion-head__best_ckpt.pth.tar` | 185.2 MB |
 | `YOLOX_outputs__yolox_s_2_stream__best_ckpt.pth.tar` | 143.7 MB |
 
-The rule for the names: take the path from `repo/checksums.txt`, remove `weights/`, and replace every `/` with `__`.
+**The list of dependencies is `setup/dependencies.json`.** The checklist, the checks before each button, the download and
+the portable version all read it. To add a dependency or change a version, edit only that file; its first lines explain
+the fields. The portable version takes it from the branch `main` the next time `INSTALL.bat` runs.
 
-**To replace the model files:** update `repo/checksums.txt`, attach the new files to a new release (for example
-`weights-v2`), and change `weights_release_tag` in `setup/config.txt`.
+**To replace the model files:** attach the new files to a new release (for example `weights-v2`), and change their address,
+size and SHA256 in `setup/dependencies.json`.
 
 ---
 
-## 12. Credits
+## 11. Credits
 
 The tracking method, code and model files are by the paper's authors
 (T. Xu, J. Gu, X. Zhu, X.-J. Wu, J. Kittler). Their code is published under the Apache License 2.0 at

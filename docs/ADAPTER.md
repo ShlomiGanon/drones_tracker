@@ -60,7 +60,6 @@ Kept as the authors wrote it: results only for frames 1, 21, 41, … (`frame_id 
 repo\mmuav_adapter\  __init__.py  paths.py  shims.py  runtime.py  tracker_run.py  mock_detector.py
 repo\scripts\        run_video.py  pickers.py  mediatools.py  selftest.py  make_test_video.py  detect_gpu.py
                      check_package.py  check_checkpoints.py  check_pipeline.py
-repo\                checksums.txt   (SHA256 and size of the 5 model files)
 repo\evaluation\     evaluate_one_sequence.py   (the authors' toolkit is downloaded next to it on request)
 ```
 

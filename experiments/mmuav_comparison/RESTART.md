@@ -9,9 +9,9 @@ The work: MMA-SORT on the 121 test sequences of MM-UAV in three versions: full m
 | Code | This repository, branch `main` |
 | Results, progress and scores | `F:\saved`; start with `PROGRESS.md` |
 | Finished sequences of the 81 | `F:\saved\ablation_work\second_computer_81`; `progress.json` lists them |
-| Weights, five files | [Google Drive folder of the authors](https://drive.google.com/drive/folders/1MaQk8MA_63wHam6Bwr44NYHIg4pPl1qd); size and SHA256 in `repo/checksums.txt` |
+| Weights, five files | [Google Drive folder of the authors](https://drive.google.com/drive/folders/1MaQk8MA_63wHam6Bwr44NYHIg4pPl1qd); size and SHA256 in `setup/dependencies.json` |
 | Images | ModelScope, `JinjieGu/MM-UAV`; no sign-in. The run downloads them itself, a few sequences at a time |
-| Evaluation toolkit with the labels | Address and commit in `setup/config.txt`; SHA1 of its files in `setup/upstream_toolkit.sha1` |
+| Evaluation toolkit with the labels | Address and commit in `setup/dependencies.json`; SHA1 of its files in `setup/upstream_toolkit.sha1` |
 
 ## What is needed
 
@@ -31,7 +31,7 @@ Use a work folder with English letters only, no spaces, and never the text `rgb`
    C:\mmuav_work\venv\Scripts\python.exe -m pip install -r F:\saved\outputs\extra\environment\pip_freeze.txt --extra-index-url https://download.pytorch.org/whl/cu124
    ```
 
-3. Put the weights into `repo\weights\pretrained` and `repo\weights\YOLOX_outputs`, as named in `repo/checksums.txt`, and check their SHA256.
+3. Put the weights into `repo\weights\pretrained` and `repo\weights\YOLOX_outputs`, as named in `setup/dependencies.json`, and check their SHA256.
 4. Unpack the evaluation toolkit into `C:\mmuav_work\toolkit`, so that `toolkit\MM-UAV-Evaluation-ToolKit-<commit>` exists.
 5. See what is finished and which sequence is next:
 

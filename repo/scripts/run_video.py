@@ -5,7 +5,7 @@ Run without arguments, this script opens its own selection windows
 (RGB required, IR optional, EVENT optional), then a confirmation window.
 
 Command line (advanced, from the project folder):
-  .venv\\Scripts\\python.exe repo\\scripts\\run_video.py --rgb <path> [--ir <path>] [--event <video or folder>]
+  tools\\python\\python.exe repo\\scripts\\run_video.py --rgb <path> [--ir <path>] [--event <video or folder>]
                 [--variant defconv|stn] [--device auto|gpu|cpu] [--fp16]
                 [--keep-frames] [--no-video] [--confirm] [--dry-run] [--frames-only]
   run_video.py <video> [stn]         (old form: RGB only)

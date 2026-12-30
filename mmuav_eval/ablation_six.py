@@ -280,7 +280,7 @@ def config(a, r, fixed, where, base):
             "detections": f"the saved detections of {base.name}, not run again", "tracks_and_logs": str(where[0] / where[1])}
     if INFO[r][5] is None:
         c = json.loads((where[0] / "config.json").read_text())
-        head |= {"git_commit": c["git_commit"], "command": f".venv/Scripts/python.exe -m mmuav_eval.ablation_six track --work {Path(fixed['work']).as_posix()} --run {r}",
+        head |= {"git_commit": c["git_commit"], "command": f"tools/python/python.exe -m mmuav_eval.ablation_six track --work {Path(fixed['work']).as_posix()} --run {r}",
                  "workers": c["workers"], "systems_on": ["DET", "OGAA", "ADFM", *c["entry"]["on"]], "systems_off": c["entry"]["off"],
                  "settings": "all other settings and thresholds as in the full model; the full list is in Motion_Re-ID_OFF/config.json under tracker.settings"}
         write_json(path, head)

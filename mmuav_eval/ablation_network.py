@@ -142,7 +142,7 @@ def fix(a):
     for r, v in RUNS.items():
         write_json(a.work / r / "config.json", {
             "run": r, "title": title(r), "switched_off": v[2], "meaning": v[6], "label": LABEL, "warning": WARNING, "fixed_at": now, "git_commit": commit,
-            "command": f".venv/Scripts/python.exe -m mmuav_eval.ablation_network run --work {a.work.as_posix()} --first 121", "workers": a.workers,
+            "command": f"tools/python/python.exe -m mmuav_eval.ablation_network run --work {a.work.as_posix()} --first 121", "workers": a.workers,
             "systems_on": [s for s in ("DET", "OGAA", "ADFM", "KF", "AREID", "MREID", "A1", "A2", "A3", "TB") if s != r[:4]], "systems_off": [r[:4]],
             "detections": "new, made for this run with the same weights", "tracker": tool, "full_model": str(a.base / SLUG), "sequences": fixed_list(121)})
     write_json(a.out / "runs_OGAA_ADFM.json", {"fixed_at": now, "note": f"Two runs added to the six; {LABEL}. Fixed before any score of them was calculated. Every result is reported.",

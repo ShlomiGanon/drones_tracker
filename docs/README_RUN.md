@@ -74,12 +74,12 @@ Staged frames (`data\work\w<id>\`) are deleted after a successful run, unless `-
 Run these from the project folder, after the installation:
 
 ```bat
-.venv\Scripts\python.exe repo\scripts\run_video.py --rgb <path> [--ir <path>] [--event <video or folder>]
+tools\python\python.exe repo\scripts\run_video.py --rgb <path> [--ir <path>] [--event <video or folder>]
               [--variant defconv|stn] [--device auto|gpu|cpu] [--fp16]
               [--keep-frames] [--no-video] [--confirm] [--dry-run] [--frames-only]
               [--weights-dir DIR] [--output-root DIR]
-.venv\Scripts\python.exe repo\scripts\run_video.py <video> [stn]     old form: RGB only
-.venv\Scripts\python.exe repo\scripts\run_video.py --help
+tools\python\python.exe repo\scripts\run_video.py <video> [stn]     old form: RGB only
+tools\python\python.exe repo\scripts\run_video.py --help
 ```
 
 ffmpeg must be on the PATH, or in `tools\ffmpeg\` (where START.bat puts it).
@@ -118,11 +118,11 @@ Exactly those of the authors' `script\final_def.sh` / `final_stn.sh`: `--track_h
 | `REFUSED: durations differ …` | inputs are not the same recording; trim them to the same span first |
 | `the package path is not usable by the authors' code` | the authors' code replaces every `rgb` in the full path and OpenCV needs ASCII paths: move the project to a simple folder such as `C:\drone-tracker` |
 | `--fp16 needs a CUDA GPU` | drop `--fp16` or fix the CUDA install (click **Install Dependencies** in START.bat) |
-| `missing weight files` | click **Install Dependencies** in START.bat (downloads the missing model files from the GitHub Release and checks their SHA256); verify with `.venv\Scripts\python.exe repo\scripts\check_checkpoints.py` |
+| `missing weight files` | click **Install Dependencies** in START.bat (downloads the missing model files from the GitHub Release and checks their SHA256); verify with `tools\python\python.exe repo\scripts\check_checkpoints.py` |
 | `the tracker failed (exit code …)` | read `run_log.txt` in the output folder; staged frames are kept in `data\work\w<id>\` |
 | `CUDA out of memory` | close other GPU programs; as a last resort `--device cpu` |
-| PyTorch says no GPU is available although the PC has an NVIDIA card | update the NVIDIA driver, then click **Install Dependencies** (START.bat picks the PyTorch build that matches the driver) |
-| A dialog does not appear | it may be behind another window only if tkinter is unavailable; check the console; `.venv\Scripts\python.exe repo\scripts\pickers.py` shows the dialog method |
+| PyTorch says no GPU is available although the PC has an NVIDIA card | update the NVIDIA driver, then click **Install Dependencies** (delete `dependencies\pytorch_build.txt` first, so that the PyTorch build is chosen again) |
+| A dialog does not appear | it may be behind another window only if tkinter is unavailable; check the console; `tools\python\python.exe repo\scripts\pickers.py` shows the dialog method |
 
-Checks that can be run at any time (from `repo\`, with `..\.venv\Scripts\python.exe`):
+Checks that can be run at any time (from `repo\`, with `..\tools\python\python.exe`):
 `scripts\selftest.py`, `scripts\check_package.py`, `scripts\check_checkpoints.py`, `scripts\check_pipeline.py`.

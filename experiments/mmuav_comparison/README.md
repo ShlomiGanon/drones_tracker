@@ -8,9 +8,9 @@ MMA-SORT, BoT-SORT and OC-SORT on the MM-UAV test set, all on the same detection
 2. Click **Repeat the Experiments**, or run this from the project folder:
 
    ```
-   .venv\Scripts\python.exe -m mmuav_eval.experiments plan --seqs 0335
-   .venv\Scripts\python.exe -m mmuav_eval.experiments run --seqs 0335
-   .venv\Scripts\python.exe -m mmuav_eval.experiments check --seqs 0335
+   tools\python\python.exe -m mmuav_eval.experiments plan --seqs 0335
+   tools\python\python.exe -m mmuav_eval.experiments run --seqs 0335
+   tools\python\python.exe -m mmuav_eval.experiments check --seqs 0335
    ```
 
 `--seqs` takes one or more sequences (`0335,0408`), `40` (`mmuav_eval/configs/eval_seqs.txt`) or `121` (those and `rest_seqs.txt`). `--steps compare` or `--steps ablation` runs one half; the ablation uses the detections of the comparison. `--workers` sets how many sequences run at the same time (about 230 MB of graphics memory each). `plan` only shows what would run. A run that was stopped continues with the same command. `check` proves on the finished tracks that each switched-off part was really off.
