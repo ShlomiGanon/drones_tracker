@@ -6,13 +6,16 @@
 # If that Release is not visible without a login, the files can come from the authors' own page.
 github_owner        = ShlomiGanon
 github_repo         = drones_tracker
-github_branch       = installed-version
+github_branch       = main
 weights_release_tag = weights-v1
 weights_authors_url = https://drive.google.com/drive/folders/1MaQk8MA_63wHam6Bwr44NYHIg4pPl1qd
 
 # --- Python 3.10 (official installer from python.org, installed only if missing) ---
 python_url    = https://www.python.org/ftp/python/3.10.11/python-3.10.11-amd64.exe
 python_sha256 = d8dede5005564b408ba50317108b765ed9c3c510342a598f9fd42681cbe0648b
+
+# --- Microsoft Visual C++ runtime (installed only if missing; its Microsoft signature is checked) ---
+vcredist_url  = https://aka.ms/vs/17/release/vc_redist.x64.exe
 
 # --- PyTorch (the AI library). The right version is picked for your graphics card. ---
 torch_index   = https://download.pytorch.org/whl
