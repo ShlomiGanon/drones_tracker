@@ -5,7 +5,7 @@ The authors' code does not run as shipped on Windows or on a modern Python. Ever
 ## Run path
 
 ```text
-run_video.bat -> scripts\run_video.py          windows, probing, sync, staging, results
+START.bat     -> scripts\run_video.py          windows, probing, sync, staging, results
               -> python -m mmuav_adapter.tracker_run   (separate process)
                    shims.install()
                    import tools\masort-multi2-event.py as a module
@@ -49,11 +49,10 @@ Kept as the authors wrote it: results only for frames 1, 21, 41, … (`frame_id 
 
 ## Proof that the authors' files are untouched
 
-- The official commit is tagged `upstream-original` (`5051e4451a2b66dba9128fb0f766832152e7d120`, 2026-03-18 17:21:47 +0800). INSTALL.bat fetches exactly this commit into `<install>\repo\`, verifies every file against `install\upstream_benchmark.sha1` and sets the tag. Our files are not committed there: they come from the master's `overlay\repo\`. The git history of our work (branch `portable-windows`, 4 commits) is kept as `install\history\ourwork.bundle` on the master (unbundle on top of commit 5051e44).
-- The repository uses `core.autocrlf=false`, so files on disk are byte-identical to the blobs.
-- `scripts\check_package.py` hashes every file of the tag that is present on disk as a git blob and compares: **640 files identical, 55 excluded by sparse checkout (`assets\`: 24 GIF, 24 MP4, 5 PNG, 2 JPEG shown in the README), 0 changed, 0 added** to the authors' folders (checked 08/11/2026).
-- `git diff --stat upstream-original` over all the authors' paths is empty.
-- Our local ignores (`/weights/`, `/evaluation/`, `/.venv/`, `/python_exe.txt`, …) are in `.git\info\exclude`; the authors' `.gitignore` is unchanged.
+- The authors' code in `repo\` is commit `5051e4451a2b66dba9128fb0f766832152e7d120` (2026-03-18 17:21:47 +0800) of https://github.com/JJGU2291/MM-UAV-Benchmark, without its `assets\` folder (24 GIF, 24 MP4, 5 PNG, 2 JPEG shown in its README).
+- `setup\upstream_benchmark.sha1` lists the git blob SHA-1 of all 640 files of that commit. `.gitattributes` marks `repo\` as `-text`, so Git never changes line endings there and the files stay byte-identical.
+- `scripts\check_package.py` hashes every listed file on disk and compares: **640 files identical, 0 changed, 0 added** to the authors' folders.
+- The authors' own `.gitignore` inside `repo\` is unchanged.
 
 ## Our files
 
@@ -61,11 +60,10 @@ Kept as the authors wrote it: results only for frames 1, 21, 41, … (`frame_id 
 repo\mmuav_adapter\  __init__.py  paths.py  shims.py  runtime.py  tracker_run.py  mock_detector.py
 repo\scripts\        run_video.py  pickers.py  mediatools.py  selftest.py  make_test_video.py  detect_gpu.py
                      check_package.py  check_checkpoints.py  check_pipeline.py
-repo\                setup.bat  run_video.bat  PREFLIGHT.bat  requirements-portable.txt  requirements-core.txt
-                     checksums.txt  .gitattributes
-repo\evaluation\     evaluate_one_sequence.py   (copied only when the evaluation toolkit is installed: INSTALL -WithEvaluation)
+repo\                checksums.txt   (SHA256 and size of the 5 model files)
+repo\evaluation\     evaluate_one_sequence.py   (the authors' toolkit is downloaded next to it on request)
 ```
 
-On the master these files live in `overlay\repo\` (same relative paths); INSTALL.bat copies them on top of the authors' code and refuses if one would overwrite an authors' file.
+None of these names exist in the authors' tree, so our files never replace an authors' file.
 
 `mock_detector.py` is for tests only (`--mock-detector`, hidden). It replaces the detector network returned by `exp.get_model()` with two moving boxes, so the authors' loop (image reading, preprocessing, NMS, both trackers, real ReID, drawing, result writing) can be tested without real detection.

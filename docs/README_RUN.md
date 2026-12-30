@@ -2,7 +2,7 @@
 
 ## The three selection windows
 
-Double-click `repo\run_video.bat` (or run it without arguments). Every window stays on top and opens in `data\input\`, though any folder may be chosen. One file per window. The filter shows video files (mp4, avi, mov, mkv); "All files" is also available.
+Double-click `START.bat` and click **Track Drones in a Video**. START.bat opens its own Windows file pickers (RGB video, then optional IR and EVENT input) and then this program's confirmation window. If you run `repo\scripts\run_video.py` without arguments instead, the three selection windows below open. Every window stays on top and opens in `data\input\`, though any folder may be chosen. One file per window. The filter shows video files (mp4, avi, mov, mkv); "All files" is also available.
 
 | Window | Title | Cancel |
 |---|---|---|
@@ -10,7 +10,7 @@ Double-click `repo\run_video.bat` (or run it without arguments). Every window st
 | 2 | Step 2 of 3: Select the IR (thermal) video - OPTIONAL, Cancel to skip | no IR |
 | 3 | Step 3 of 3: Select the EVENT video (rendered event frames, as in the MM-UAV dataset) - OPTIONAL, Cancel to skip | asks "Use a folder of event frame images instead? (Yes/No)"; Yes opens a folder picker |
 
-The windows use tkinter. If tkinter is missing, Windows dialogs are opened through PowerShell; failing that, the console asks for paths. `setup.bat` prints which method will be used. With the PowerShell method the folder picker's title bar reads "Browse For Folder" and the instruction is shown inside the window.
+The windows use tkinter. If tkinter is missing, Windows dialogs are opened through PowerShell; failing that, the console asks for paths. `repo\scripts\pickers.py` prints which method will be used. With the PowerShell method the folder picker's title bar reads "Browse For Folder" and the instruction is shown inside the window.
 
 ### Which input goes where
 
@@ -71,14 +71,18 @@ Staged frames (`data\work\w<id>\`) are deleted after a successful run, unless `-
 
 ## Command line (advanced)
 
+Run these from the project folder, after the installation:
+
 ```bat
-run_video.bat --rgb <path> [--ir <path>] [--event <video or folder>]
+.venv\Scripts\python.exe repo\scripts\run_video.py --rgb <path> [--ir <path>] [--event <video or folder>]
               [--variant defconv|stn] [--device auto|gpu|cpu] [--fp16]
               [--keep-frames] [--no-video] [--confirm] [--dry-run] [--frames-only]
               [--weights-dir DIR] [--output-root DIR]
-run_video.bat <video> [stn]          old form: RGB only
-run_video.bat --help
+.venv\Scripts\python.exe repo\scripts\run_video.py <video> [stn]     old form: RGB only
+.venv\Scripts\python.exe repo\scripts\run_video.py --help
 ```
+
+ffmpeg must be on the PATH, or in `tools\ffmpeg\` (where START.bat puts it).
 
 | Option | Meaning |
 |---|---|
@@ -108,17 +112,17 @@ Exactly those of the authors' `script\final_def.sh` / `final_stn.sh`: `--track_h
 
 | Message | Cause / fix |
 |---|---|
-| `The Python environment was not found` | run `setup.bat` |
-| `ffmpeg/ffprobe not found` | install ffmpeg, open a new console (RUN_STEPS step 3) |
+| `... cannot start, because this is missing` | click **Install Dependencies** in the main window and tick the missing parts |
+| `ffmpeg/ffprobe not found` | click **Install Dependencies** in START.bat (it downloads ffmpeg into `tools\ffmpeg\`) |
 | `ffprobe cannot read …` | the file is not a readable video; try converting it with ffmpeg |
 | `REFUSED: durations differ …` | inputs are not the same recording; trim them to the same span first |
-| `the package path is not usable by the authors' code` | the authors' code replaces every `rgb` in the full path and OpenCV needs ASCII paths: move the package |
-| `--fp16 needs a CUDA GPU` | drop `--fp16` or fix the CUDA install (`setup.bat check`) |
-| `missing weight files` | re-run INSTALL.bat (copies the master's `weights\` into `repo\weights\`, or downloads the files from the GitHub release, and checks the SHA256s); verify with `python scripts\check_checkpoints.py` |
+| `the package path is not usable by the authors' code` | the authors' code replaces every `rgb` in the full path and OpenCV needs ASCII paths: move the project to a simple folder such as `C:\drone-tracker` |
+| `--fp16 needs a CUDA GPU` | drop `--fp16` or fix the CUDA install (click **Install Dependencies** in START.bat) |
+| `missing weight files` | click **Install Dependencies** in START.bat (downloads the missing model files from the GitHub Release and checks their SHA256); verify with `.venv\Scripts\python.exe repo\scripts\check_checkpoints.py` |
 | `the tracker failed (exit code …)` | read `run_log.txt` in the output folder; staged frames are kept in `data\work\w<id>\` |
 | `CUDA out of memory` | close other GPU programs; as a last resort `--device cpu` |
-| `SETUP CHECK: PASS with warnings … torch build (cpu) differs …` | the CPU build of PyTorch is installed on a PC with a GPU: run `setup.bat` (without `check`) to switch |
-| A dialog does not appear | it may be behind another window only if tkinter is unavailable; check the console; `setup.bat check` shows the dialog method |
+| PyTorch says no GPU is available although the PC has an NVIDIA card | update the NVIDIA driver, then click **Install Dependencies** (START.bat picks the PyTorch build that matches the driver) |
+| A dialog does not appear | it may be behind another window only if tkinter is unavailable; check the console; `.venv\Scripts\python.exe repo\scripts\pickers.py` shows the dialog method |
 
-Checks that can be run at any time (from `repo\`, with the interpreter in `python_exe.txt`):
+Checks that can be run at any time (from `repo\`, with `..\.venv\Scripts\python.exe`):
 `scripts\selftest.py`, `scripts\check_package.py`, `scripts\check_checkpoints.py`, `scripts\check_pipeline.py`.

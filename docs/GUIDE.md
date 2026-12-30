@@ -1,6 +1,6 @@
 # Guide: the paper, the method, and your own video
 
-Paper: T. Xu, J. Gu, X. Zhu, X.-J. Wu, J. Kittler, *A Tri-Modal Dataset and a Baseline System for Tracking Unmanned Aerial Vehicles*, arXiv 2511.18344 (v3, 17 Mar 2026). PDF: `paper\arXiv-2511.18344v3.pdf`.
+Paper: T. Xu, J. Gu, X. Zhu, X.-J. Wu, J. Kittler, *A Tri-Modal Dataset and a Baseline System for Tracking Unmanned Aerial Vehicles*, arXiv 2511.18344 (v3, 17 Mar 2026). PDF: https://arxiv.org/abs/2511.18344
 
 ## 1. The dataset (MM-UAV)
 
@@ -51,7 +51,7 @@ For comparison, BoT-SORT in the same table reaches HOTA 44.37 (RGB) and 53.93 (I
 
 All five load strictly, with 0 missing and 0 unexpected keys (`scripts\check_checkpoints.py`, checked 08/11/2026).
 
-Check against the authors' own numbers (needs the evaluation toolkit: install with `INSTALL.bat -WithEvaluation` or answer Yes): `repo\evaluation\evaluate_one_sequence.py --seq 0001` evaluates the authors' published MMA-SORT-Def result for test sequence 0001 with their toolkit and reproduces **HOTA 0.5546, MOTA 0.7433, IDF1 0.6815** (checked 08/11/2026).
+Check against the authors' own numbers (needs the optional evaluation toolkit: START.bat > **Score Results**, then **No** = quick check): `repo\evaluation\evaluate_one_sequence.py --seq 0001` evaluates the authors' published MMA-SORT-Def result for test sequence 0001 with their toolkit and reproduces **HOTA 0.5546, MOTA 0.7433, IDF1 0.6815** (checked 08/11/2026).
 
 ## 4. Verdict for your own video
 
