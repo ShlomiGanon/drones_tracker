@@ -1,43 +1,34 @@
-# install.ps1 - MM-UAV portable installer (called by ..\INSTALL.bat). Windows PowerShell 5.1, ASCII only.
+# install.ps1 - puts the portable version into one folder (called by ..\INSTALL.bat). Windows PowerShell 5.1, ASCII only.
 #
-#   INSTALL.bat [<parent folder>] [-ClaudeCode ask|yes|no] [-WithEvaluation | -NoEvaluation] [-CopyInput ask|yes|no]
+#   INSTALL.bat                                        asks where to put the folder
+#   INSTALL.bat <place> [-Torch cu124]                 the same without any window; the folder is <place>\mmuav_portable
 #
-#   <parent folder>   skip the folder picker; the package goes to <parent folder>\mmuav_portable
-#   -ClaudeCode       install Claude Code (CLI) after PREFLIGHT passes (default: ask, dialog default No)
-#   -WithEvaluation   also install the authors' evaluation toolkit (default: ask, dialog default No)
-#   -CopyInput        copy the master's data\input (default: ask, dialog default Yes)
-#   -ForceMiniconda   accepted for compatibility; has no effect (the private Miniconda is always used)
-#   -CodeSource       test switch: auto (default) | github | codeload | fork | bundle
+#   -Torch   the PyTorch build: cpu, cu118, cu121, cu124 or cu128 (default: the right one for this PC)
 #
-# Everything public is downloaded and SHA-verified (install\external_tools.lock). The master is only read,
-# except that the install log is copied to <master>\logs\ at the end.
+# It downloads the project and the installation files of all parts, required and optional, and installs none of them.
+# That is done later by START.bat in the new folder, without the internet, when the user chooses it there.
+# Every download is pinned and SHA-verified (install\external_tools.lock). If the folder already exists, only missing
+# or damaged files are downloaded again. offline\files.txt lists all files with their SHA256.
 [CmdletBinding()]
 param(
     [Parameter(Position = 0)][string]$Target = "",
-    [ValidateSet("ask", "yes", "no")][string]$ClaudeCode = "ask",
-    [switch]$WithEvaluation,
-    [switch]$NoEvaluation,
-    [ValidateSet("ask", "yes", "no")][string]$CopyInput = "ask",
-    [switch]$ForceMiniconda,
-    [ValidateSet("auto", "github", "codeload", "fork", "bundle")][string]$CodeSource = "auto"
+    [string]$Torch = "",
+    [ValidateSet("auto", "github", "codeload", "fork", "bundle")][string]$CodeSource = "auto"   # test switch
 )
 
 $ErrorActionPreference = "Stop"
 $ProgressPreference = "SilentlyContinue"
 $script:T0 = Get-Date
+$script:Interactive = [string]::IsNullOrEmpty($Target)
 $script:Master = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path.TrimEnd("\")
 $script:Inst = Join-Path $script:Master "install"
-$script:Interactive = [string]::IsNullOrEmpty($Target)
 $script:LogFile = $null
 $script:Pending = New-Object System.Collections.Generic.List[string]
-$script:Warnings = New-Object System.Collections.Generic.List[string]
-$script:Downloaded = [int64]0
 $script:LastOutput = New-Object System.Collections.Generic.List[string]
-
-# Files on a network share may carry a "downloaded" mark; clear it on our own files (harmless if none).
-try { Get-ChildItem -LiteralPath $script:Inst -Recurse -File -ErrorAction SilentlyContinue | Unblock-File -ErrorAction SilentlyContinue } catch { }
-
+$script:Curl = Join-Path $env:SystemRoot "System32\curl.exe"      # the programs of Windows itself: the ones that come with
+$script:Tar = Join-Path $env:SystemRoot "System32\tar.exe"        # Git read Windows paths differently
 Add-Type -AssemblyName System.Windows.Forms
+
 Add-Type -TypeDefinition @"
 using System;
 using System.Runtime.InteropServices;
@@ -47,7 +38,7 @@ public static class MmuavDisk {
 }
 "@
 
-# ------------------------------------------------------------------ logging and dialogs
+# ------------------------------------------------------------------ logging
 function Log([string]$msg, [string]$color = "") {
     $line = "{0}  {1}" -f (Get-Date -Format "HH:mm:ss"), $msg
     if ($color) { Write-Host $msg -ForegroundColor $color } else { Write-Host $msg }
@@ -55,44 +46,27 @@ function Log([string]$msg, [string]$color = "") {
     else { $script:Pending.Add($line) }
 }
 function Step([string]$msg) { Log ""; Log "=== $msg ===" "Cyan" }
-function Warn([string]$msg) { $script:Warnings.Add($msg); Log "WARNING: $msg" "Yellow" }
+function Warn([string]$msg) { Log "WARNING: $msg" "Yellow" }
 
-function Show-Box([string]$text, [string]$title, [string]$buttons = "OK", [string]$icon = "Information", [string]$default = "Button1") {
+function Show-Box([string]$text, [string]$buttons = "OK", [string]$icon = "Information") {
     $owner = New-Object System.Windows.Forms.Form
     $owner.TopMost = $true
-    try {
-        return [System.Windows.Forms.MessageBox]::Show($owner, $text, $title,
-            [System.Windows.Forms.MessageBoxButtons]::$buttons, [System.Windows.Forms.MessageBoxIcon]::$icon,
-            [System.Windows.Forms.MessageBoxDefaultButton]::$default)
-    } finally { $owner.Dispose() }
+    try { return [string][System.Windows.Forms.MessageBox]::Show($owner, $text, "Drone Tracker - portable version", $buttons, $icon) }
+    finally { $owner.Dispose() }
 }
-function Ask-YesNo([string]$text, [bool]$defaultYes) {
-    $d = "Button2"; if ($defaultYes) { $d = "Button1" }
-    $r = Show-Box $text "MM-UAV install" "YesNo" "Question" $d
-    $ans = ($r -eq [System.Windows.Forms.DialogResult]::Yes)
-    Log ("Question: {0} -> {1}" -f ($text -replace "`r?`n", " "), $(if ($ans) { "Yes" } else { "No" }))
-    return $ans
-}
-
-function Save-LogToMaster {
-    if (-not $script:LogFile -or -not (Test-Path -LiteralPath $script:LogFile)) { return }
-    try {
-        $dir = Join-Path $script:Master "logs"
-        if (-not (Test-Path -LiteralPath $dir)) { New-Item -ItemType Directory -Path $dir | Out-Null }
-        $name = "install_{0}_{1}.txt" -f $env:COMPUTERNAME, $script:T0.ToString("yyyyMMdd_HHmmss")
-        Copy-Item -LiteralPath $script:LogFile -Destination (Join-Path $dir $name) -Force
-        Write-Host "Log copied to $(Join-Path $dir $name)"
-    } catch { Write-Host "Could not copy the log to the master: $($_.Exception.Message)" -ForegroundColor Yellow }
-}
+function Ask-OkCancel([string]$text) { return ((Show-Box $text "OKCancel") -eq "OK") }
 
 function Fail([string]$msg) {
     Log ""
     Log "INSTALL FAILED: $msg" "Red"
-    $where = $(if ($script:LogFile) { $script:LogFile } else { "(no install folder yet)" })
-    Log "Log: $where" "Red"
-    Save-LogToMaster
-    if ($script:Interactive) { [void](Show-Box "INSTALL FAILED:`n`n$msg`n`nLog: $where" "MM-UAV install" "OK" "Error") }
+    if ($script:Interactive) { [void](Show-Box "This did not work:`n`n$msg`n`nThe details are in the black window. You can start INSTALL.bat again: it continues where it stopped." "OK" "Error") }
     exit 1
+}
+
+# Copies a folder over another one. Files that are only in the second folder stay.
+function Copy-Tree([string]$from, [string]$to) {
+    $rc = Invoke-Logged "robocopy.exe" @($from, $to, "/E", "/IS", "/IT", "/R:2", "/W:2", "/NP", "/NFL", "/NDL", "/NJH", "/NJS", "/XD", ".git", "__pycache__")
+    if ($rc -ge 8) { Fail "copying to $to failed (robocopy $rc)" }
 }
 
 # Run a native program; stream its output to the console and the log. Returns the exit code.
@@ -125,11 +99,6 @@ function Get-FreeBytes([string]$path) {
     if ($p -and [MmuavDisk]::GetDiskFreeSpaceEx($p, [ref]$free, [ref]$tot, [ref]$tf)) { return [int64]$free }
     return [int64]-1
 }
-function Get-FolderBytes([string]$path) {
-    if (-not (Test-Path -LiteralPath $path)) { return [int64]0 }
-    $s = (Get-ChildItem -LiteralPath $path -Recurse -File -Force -ErrorAction SilentlyContinue | Measure-Object Length -Sum).Sum
-    if ($null -eq $s) { return [int64]0 } else { return [int64]$s }
-}
 function Fmt([int64]$b) { if ($b -ge 1GB) { "{0:N2} GB" -f ($b / 1GB) } else { "{0:N1} MB" -f ($b / 1MB) } }
 
 # ------------------------------------------------------------------ lock file
@@ -150,7 +119,7 @@ function Get-Verified([hashtable]$t, [string]$destDir) {
         if (-not $url) { continue }
         Log "Downloading $($t.file) ($(Fmt ([int64]$t.size))) from $url"
         if (Test-Path -LiteralPath $file) { Remove-Item -LiteralPath $file -Force }
-        $rc = Invoke-Logged "curl.exe" @("-fL", "-sS", "--retry", "3", "--retry-delay", "5", "-o", $file, $url)
+        $rc = Invoke-Logged $script:Curl @("-fL", "-sS", "--retry", "3", "--retry-delay", "5", "-o", $file, $url)
         if ($rc -ne 0 -or -not (Test-Path -LiteralPath $file)) { Warn "download failed (curl exit $rc): $url"; continue }
         $hash = (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToLower()
         if ($hash -ne $t.sha256.ToLower()) {
@@ -158,7 +127,6 @@ function Get-Verified([hashtable]$t, [string]$destDir) {
             Warn "SHA256 MISMATCH for $url : got $hash, expected $($t.sha256)"
             continue
         }
-        $script:Downloaded += (Get-Item -LiteralPath $file).Length
         Log "  SHA256 OK ($hash)"
         return $file
     }
@@ -186,25 +154,6 @@ function Test-Sha1List([string]$root, [string]$listFile) {
         if ($got -ne $want) { $bad.Add("changed $rel") }
     }
     return @{ Count = $n; Bad = $bad }
-}
-
-# Weights: checksums.txt lines are "<sha256> <size> weights/<...>". The path is relative to a folder that contains
-# weights\ - the master root (<master>\weights\) or the install's repo\ (<install>\repo\weights\).
-function Test-Weights([string]$base, [string]$checksums) {
-    $n = 0
-    foreach ($line in Get-Content -LiteralPath $checksums) {
-        if (-not $line -or $line.StartsWith("#")) { continue }
-        $parts = $line -split "\s+", 3
-        $wf = Join-Path $base ($parts[2] -replace "/", "\")
-        if (-not (Test-Path -LiteralPath $wf)) { Fail "weight file missing: $wf" }
-        $len = (Get-Item -LiteralPath $wf).Length
-        if ($len -ne [int64]$parts[1]) { Fail "weight file has the wrong size ($len, expected $($parts[1])): $wf" }
-        $h = (Get-FileHash -LiteralPath $wf -Algorithm SHA256).Hash.ToLower()
-        if ($h -ne $parts[0].ToLower()) { Fail "weight file damaged (SHA256 mismatch): $wf" }
-        Log "  SHA256 + size OK  $wf"
-        $n++
-    }
-    if ($n -ne 5) { Fail "expected 5 weight files in $checksums, found $n" }
 }
 
 function Clear-Dir([string]$d) {
@@ -239,13 +188,12 @@ function Get-UpstreamCode([string]$name, [hashtable]$r, [string]$dest) {
                 }
                 "codeload" {
                     $zip = Join-Path $script:Dl "$name.zip"
-                    $rc = Invoke-Logged "curl.exe" @("-fL", "-sS", "--retry", "3", "-o", $zip, $r.codeload)
+                    $rc = Invoke-Logged $script:Curl @("-fL", "-sS", "--retry", "3", "-o", $zip, $r.codeload)
                     if ($rc -ne 0) { throw "codeload download failed" }
-                    $script:Downloaded += (Get-Item -LiteralPath $zip).Length
                     $tmp = Join-Path $script:Dl "x_$name"; Clear-Dir $tmp
                     $targs = @("-xf", $zip, "-C", $tmp)
                     if ($r.exclude) { $targs += @("--exclude", "*/$($r.exclude)/*") }
-                    if ((Invoke-Logged "tar.exe" $targs) -ne 0) { throw "zip extraction failed" }
+                    if ((Invoke-Logged $script:Tar $targs) -ne 0) { throw "zip extraction failed" }
                     $top = Get-ChildItem -LiteralPath $tmp -Directory | Select-Object -First 1
                     Get-ChildItem -LiteralPath $top.FullName -Force | Move-Item -Destination $dest
                     Remove-Item -LiteralPath $tmp -Recurse -Force; Remove-Item -LiteralPath $zip -Force
@@ -271,318 +219,185 @@ function Get-UpstreamCode([string]$name, [hashtable]$r, [string]$dest) {
     Fail "could not obtain the authors' $name code at commit $($r.commit) from any source."
 }
 
-# ================================================================== 1. target folder
-Step "MM-UAV portable install"
-Log "Master: $script:Master"
-Log ("Windows PowerShell {0}, user {1}, computer {2}" -f $PSVersionTable.PSVersion, $env:USERNAME, $env:COMPUTERNAME)
-if ($ForceMiniconda) { Log "-ForceMiniconda: no effect (the private Miniconda is always used)" }
+# The list of an earlier INSTALL.bat run: files that are still correct are kept.
+$script:Old = @{}
+function Test-Kept([string]$rel) {
+    $e = $script:Old[$rel]; $f = Join-Path $script:Pkg ($rel -replace "/", "\")
+    return ($e -and (Test-Path -LiteralPath $f) -and (Get-FileHash -LiteralPath $f -Algorithm SHA256).Hash -eq $e)
+}
 
-if (-not $Target) {
+# Downloads one pinned file into offline\<part>\, or keeps the correct file that is already there.
+function Get-Pinned([hashtable]$t, [string]$part) {
+    $dir = Join-Path $script:Off $part
+    New-Item -ItemType Directory -Force -Path $dir | Out-Null
+    $f = Join-Path $dir $t.file
+    if ((Test-Path -LiteralPath $f) -and (Get-FileHash -LiteralPath $f -Algorithm SHA256).Hash -eq $t.sha256) { Log "already here: $($t.file)" }
+    else { [void](Get-Verified $t $dir) }
+    return $f
+}
+
+# pip checks the SHA256 of every file, and keeps the correct files that are already there.
+function Get-Wheels([string]$part, [string[]]$lists) {
+    $dir = Join-Path $script:Off $part
+    New-Item -ItemType Directory -Force -Path $dir | Out-Null
+    $a = @("-m", "pip", "download", "--no-deps", "--require-hashes", "--only-binary", ":all:", "--no-cache-dir", "--no-input", "--progress-bar", "off", "-d", $dir)
+    foreach ($l in $lists) { $a += @("-r", (Join-Path $script:Inst $l)) }
+    if ((Invoke-Logged $py $a) -eq 0) { return }
+    Warn "the download failed; trying once more, PyTorch from $($lock['python']['torch_fallback_host'])"
+    foreach ($l in $lists) {
+        $alt = Join-Path $script:Dl $l
+        (Get-Content -LiteralPath (Join-Path $script:Inst $l)) -replace "https://download\.pytorch\.org", $lock["python"]["torch_fallback_host"] | Set-Content -LiteralPath $alt -Encoding ASCII
+        $a = $a -replace [regex]::Escape((Join-Path $script:Inst $l)), $alt
+    }
+    if ((Invoke-Logged $py $a) -ne 0) { Fail "the Python packages could not be downloaded. This is usually a short internet problem or a full disk." }
+}
+
+# ================================================================== 1. the folder
+Step "Drone Tracker, portable version: download everything into one folder"
+if ($script:Interactive) {
+    if (-not (Ask-OkCancel ("This puts the portable version of the Drone Tracker into one folder, with the installation files of everything it needs.`n`n" +
+        "It downloads about 4 GB. This is the only step that needs the internet.`nAt the end the folder needs about 11 GB, with everything installed.`n`n" +
+        "Click OK and choose a place. A folder 'mmuav_portable' is made there."))) { Log "Cancelled. Nothing was downloaded."; exit 3 }
     $dlg = New-Object System.Windows.Forms.FolderBrowserDialog
-    $dlg.Description = "Choose install folder (a folder 'mmuav_portable' will be created inside it)"
+    $dlg.Description = "Choose a place (a folder 'mmuav_portable' will be made inside it)"
     $dlg.SelectedPath = "C:\"
-    $dlg.ShowNewFolderButton = $true
     $owner = New-Object System.Windows.Forms.Form; $owner.TopMost = $true
     $res = $dlg.ShowDialog($owner); $owner.Dispose()
-    if ($res -ne [System.Windows.Forms.DialogResult]::OK) { Log "Cancelled: no folder chosen. Nothing was installed."; exit 3 }
+    if ($res -ne [System.Windows.Forms.DialogResult]::OK) { Log "Cancelled: no folder was chosen. Nothing was downloaded."; exit 3 }
     $Target = $dlg.SelectedPath
 }
 $Target = [System.IO.Path]::GetFullPath($Target)
 $script:Pkg = Join-Path $Target.TrimEnd("\") "mmuav_portable"
-Log "Install folder: $script:Pkg"
-
-if ($script:Pkg -match '[^\x20-\x7E]') { Fail "the install path must be ASCII-only: $script:Pkg" }
-if ($script:Pkg -match ' ') { Fail "the install path must not contain spaces: $script:Pkg" }
-if ($script:Pkg -match '(?i)rgb') { Fail "the install path must not contain 'rgb' (the authors' code replaces every 'rgb' in a path): $script:Pkg" }
+if ($script:Pkg -match '[^\x20-\x7E]') { Fail "the path must have only English letters: $script:Pkg" }
+if ($script:Pkg -match ' ') { Fail "the path must not contain spaces: $script:Pkg" }
+if ($script:Pkg -match '(?i)rgb') { Fail "the path must not contain the letters 'rgb' (the authors' code replaces them in every path): $script:Pkg" }
 $mFull = $script:Master.ToLower() + "\"; $pFull = $script:Pkg.ToLower() + "\"
-if ($pFull.StartsWith($mFull) -or $mFull.StartsWith($pFull)) { Fail "the install folder must not be inside the master (or contain it): $script:Pkg" }
-$isNet = $script:Pkg.StartsWith("\\")
-if (-not $isNet) {
-    $di = New-Object System.IO.DriveInfo ($script:Pkg.Substring(0, 1))
-    if (-not $di.IsReady) { Fail "drive $($di.Name) is not ready" }
-    $isNet = ($di.DriveType -eq [System.IO.DriveType]::Network)
-}
-if ($isNet) {
-    if ($script:Interactive) {
-        if (-not (Ask-YesNo "The chosen folder is on a NETWORK drive.`nInstalling and running there is slow and may exceed your quota.`n`nContinue anyway?" $false)) { Fail "cancelled: network drive chosen" }
-    } else { Warn "the install folder is on a network drive (slow)" }
-}
-$need = [int64]15GB
+if ($pFull.StartsWith($mFull) -or $mFull.StartsWith($pFull)) { Fail "the folder must not be inside the folder of INSTALL.bat: $script:Pkg" }
+$script:Off = Join-Path $script:Pkg "offline"
+$listFile = Join-Path $script:Off "files.txt"
+$again = Test-Path -LiteralPath $script:Off
+if (-not $again -and (Test-Path -LiteralPath $script:Pkg) -and (Get-ChildItem -LiteralPath $script:Pkg -Force | Select-Object -First 1)) { Fail "$script:Pkg already exists and was not made by this program. Choose another place." }
 $free = Get-FreeBytes $Target
-Log ("Free space at the target: {0} (needed: {1})" -f (Fmt $free), (Fmt $need))
-if ($free -ge 0 -and $free -lt $need) { Fail ("not enough free space at {0}: {1} free, {2} needed" -f $Target, (Fmt $free), (Fmt $need)) }
-if (Test-Path -LiteralPath $script:Pkg) {
-    if (Get-ChildItem -LiteralPath $script:Pkg -Force | Select-Object -First 1) {
-        Fail "$script:Pkg already exists and is not empty. Run SAVE_RESULTS.bat there first if needed, then delete it or choose another folder."
-    }
-}
-New-Item -ItemType Directory -Force -Path $script:Pkg | Out-Null
+if (-not $again -and $free -ge 0 -and $free -lt 12GB) { Fail ("not enough free space at {0}: {1} free, 12 GB needed" -f $Target, (Fmt $free)) }
+$script:Dl = Join-Path $script:Off "tmp"
+if (Test-Path -LiteralPath $script:Dl) { Remove-Item -LiteralPath $script:Dl -Recurse -Force }
+New-Item -ItemType Directory -Force -Path $script:Dl | Out-Null
 $script:LogFile = Join-Path $script:Pkg "install_log.txt"
-Set-Content -LiteralPath $script:LogFile -Value $script:Pending -Encoding UTF8
-$script:Tools = Join-Path $script:Pkg "tools"
-$script:Dl = Join-Path $script:Tools "downloads"
-$script:Cache = Join-Path $script:Pkg "cache"
-New-Item -ItemType Directory -Force -Path $script:Tools, $script:Dl, (Join-Path $script:Cache "pip"), (Join-Path $script:Cache "conda_pkgs") | Out-Null
-
-# Answers needed later (asked now so the long part can run unattended).
-$wantEval = $false
-if ($WithEvaluation) { $wantEval = $true } elseif ($NoEvaluation) { $wantEval = $false }
-else { $wantEval = Ask-YesNo "Install evaluation toolkit? (~50 MB, only for scoring against ground truth)" $false }
-$inputDir = Join-Path $script:Master "data\input"
-$inputBytes = Get-FolderBytes $inputDir
-$wantInput = $false
-if ($CopyInput -eq "yes") { $wantInput = $true } elseif ($CopyInput -eq "no") { $wantInput = $false }
-else { $wantInput = Ask-YesNo ("Copy the master's data\input to the install folder?`n{0} ({1})" -f $inputDir, (Fmt $inputBytes)) $true }
-Log ("Options: evaluation toolkit={0}, copy data\input={1}, Claude Code={2}, code source={3}" -f $wantEval, $wantInput, $ClaudeCode, $CodeSource)
-
+Add-Content -LiteralPath $script:LogFile -Value $script:Pending -Encoding UTF8
+Log "Folder: $script:Pkg"
+if (Test-Path -LiteralPath $listFile) {
+    Log "This folder already exists. Only missing or damaged files are downloaded again."
+    foreach ($line in [IO.File]::ReadAllLines($listFile)) { $p = $line -split " ", 3; if ($p.Count -eq 3) { $script:Old[$p[2]] = $p[0] } }
+}
+foreach ($v in "PYTHONHOME", "PYTHONPATH", "VIRTUAL_ENV", "PIP_REQUIRE_VIRTUALENV", "PIP_NO_INDEX", "PIP_INDEX_URL", "PIP_EXTRA_INDEX_URL", "PIP_CONFIG_FILE") { Remove-Item -Path "Env:$v" -ErrorAction SilentlyContinue }
+$env:PYTHONNOUSERSITE = "1"
+$env:PIP_DISABLE_PIP_VERSION_CHECK = "1"
 $lock = Read-Lock (Join-Path $script:Inst "external_tools.lock")
 
-# ================================================================== 2. tools
-Step "Tools: Miniconda, ffmpeg, Git (pinned, SHA256-verified)"
-$mc = Join-Path $script:Tools "miniconda3"
-$f = Get-Verified $lock["miniconda"] $script:Dl
-Log "Installing Miniconda silently into $mc (takes a few minutes)"
-$p = Start-Process -FilePath $f -ArgumentList @("/InstallationType=JustMe", "/RegisterPython=0", "/AddToPath=0", "/NoShortcuts=1", "/NoRegistry=1", "/S", "/D=$mc") -Wait -PassThru
-$condaExe = Join-Path $mc "Scripts\conda.exe"
-if (-not (Test-Path -LiteralPath $condaExe)) { Fail "Miniconda installation failed (exit code $($p.ExitCode)); $condaExe not found" }
-Remove-Item -LiteralPath $f -Force
-Set-Content -LiteralPath (Join-Path $mc ".condarc") -Encoding ASCII -Value @(
-    "# written by the MM-UAV installer: conda-forge only (no Anaconda defaults channel, no ToS prompt)",
-    "channels:", "  - conda-forge", "auto_update_conda: false", "notify_outdated_conda: false")
-Log "Miniconda OK: $condaExe"
+# ================================================================== 2. installation files
+Step "1 of 6: Python, ffmpeg, Git"
+$f = Get-Pinned $lock["python"] "python"
+[void](Get-Pinned $lock["ffmpeg"] "ffmpeg")
+$git = Get-Pinned $lock["git"] "claude"
+# Python and Git are also needed here for the downloads: a temporary copy, deleted at the end.
+if ((Invoke-Logged $script:Tar @("-xf", $f, "-C", $script:Dl)) -ne 0) { Fail "could not unpack Python" }
+$py = Join-Path $script:Dl "python\python.exe"
+$p = Start-Process -FilePath $git -ArgumentList @("-y", "-o$script:Dl\git") -Wait -PassThru -WindowStyle Hidden
+$script:GitExe = Join-Path $script:Dl "git\cmd\git.exe"
+if (-not (Test-Path -LiteralPath $script:GitExe)) { Fail "could not unpack Git (code $($p.ExitCode))" }
 
-$ffDir = Join-Path $script:Tools "ffmpeg"
-$f = Get-Verified $lock["ffmpeg"] $script:Dl
-$tmp = Join-Path $script:Dl "x_ffmpeg"; Clear-Dir $tmp
-if ((Invoke-Logged "tar.exe" @("-xf", $f, "-C", $tmp)) -ne 0) { Fail "could not extract $f" }
-New-Item -ItemType Directory -Force -Path $ffDir | Out-Null
-foreach ($e in "ffmpeg.exe", "ffprobe.exe") {
-    $src = Get-ChildItem -LiteralPath $tmp -Recurse -Filter $e | Select-Object -First 1
-    if (-not $src) { Fail "$e not found in $f" }
-    Move-Item -LiteralPath $src.FullName -Destination $ffDir
+Step "2 of 6: PyTorch and the Python packages (the longest step)"
+$detect = Join-Path $script:Master "overlay\repo\scripts\detect_gpu.py"
+if (-not $Torch) {
+    [void](Invoke-Logged $py @($detect))
+    $Torch = "$(& $py $detect --variant)".Trim()
 }
-Remove-Item -LiteralPath $tmp -Recurse -Force; Remove-Item -LiteralPath $f -Force
-if ((Invoke-Logged (Join-Path $ffDir "ffmpeg.exe") @("-hide_banner", "-version")) -ne 0) { Fail "ffmpeg does not run" }
+if ($Torch -notin "cpu", "cu118", "cu121", "cu124", "cu128") { Fail "unknown PyTorch build '$Torch'" }
+Log "PyTorch build: $Torch. It also runs without a graphics card, only slower."
+Log "Up to 3 GB. This window can stay still for several minutes." "Yellow"
+$deps = "torchdeps_torch251.lock"; if ($Torch -eq "cu128") { $deps = "torchdeps_torch271.lock" }
+$tag = Join-Path $script:Off "pytorch_build.txt"
+if ((Test-Path -LiteralPath $tag) -and (Get-Content -LiteralPath $tag) -ne $Torch) { Clear-Dir (Join-Path $script:Off "packages") }
+Get-Wheels "packages" @("torch_$Torch.lock", $deps, "requirements_common.lock", "msvc_runtime.lock")
+Get-Wheels "filterpy" @("filterpy.lock")
 
-$gitDir = Join-Path $script:Tools "git"
-$f = Get-Verified $lock["git"] $script:Dl
-Log "Extracting PortableGit into $gitDir"
-$p = Start-Process -FilePath $f -ArgumentList @("-y", "-o$gitDir") -Wait -PassThru -WindowStyle Hidden
-$script:GitExe = Join-Path $gitDir "cmd\git.exe"
-if (-not (Test-Path -LiteralPath $script:GitExe)) { Fail "PortableGit extraction failed (exit $($p.ExitCode))" }
-$post = Join-Path $gitDir "post-install.bat"
-if (Test-Path -LiteralPath $post) {
-    $p = Start-Process -FilePath "cmd.exe" -ArgumentList @("/d", "/c", $post) -WorkingDirectory $gitDir -Wait -PassThru -WindowStyle Hidden
-    if (Test-Path -LiteralPath $post) { Warn "PortableGit post-install.bat did not complete (exit $($p.ExitCode))" } else { Log "PortableGit post-install done" }
-}
-Remove-Item -LiteralPath $f -Force
-if ((Invoke-Logged $script:GitExe @("--version")) -ne 0) { Fail "git does not run" }
-if (-not (Test-Path -LiteralPath (Join-Path $gitDir "bin\bash.exe"))) { Warn "bin\bash.exe missing in PortableGit" }
-
-# Environment for every child process from here on (and the same in the launchers).
-$envDir = Join-Path $mc "envs\mmuav"
-$py = Join-Path $envDir "python.exe"
-foreach ($v in "CONDA_PREFIX", "CONDA_DEFAULT_ENV", "CONDA_SHLVL", "CONDA_PYTHON_EXE", "CONDA_PROMPT_MODIFIER", "PYTHONHOME", "PYTHONPATH", "VIRTUAL_ENV", "PIP_REQUIRE_VIRTUALENV", "PIP_INDEX_URL", "PIP_EXTRA_INDEX_URL", "PIP_CONFIG_FILE") {
-    Remove-Item -Path "Env:$v" -ErrorAction SilentlyContinue
-}
-$env:CONDA_EXE = $condaExe
-$env:CONDA_PKGS_DIRS = Join-Path $script:Cache "conda_pkgs"
-$env:PIP_CACHE_DIR = Join-Path $script:Cache "pip"
-$env:PIP_DISABLE_PIP_VERSION_CHECK = "1"
-$env:PYTHONNOUSERSITE = "1"
-$env:PATH = "$envDir;$envDir\Library\bin;$envDir\Scripts;$ffDir;$gitDir\cmd;$env:PATH"
-Log "CONDA_EXE=$env:CONDA_EXE"
-Log "PATH starts with: $envDir;...;$ffDir;$gitDir\cmd"
-
-# ================================================================== 3. authors' code + overlay
-Step "Authors' code at the pinned commits"
-$repo = Join-Path $script:Pkg "repo"
-$srcBench = Get-UpstreamCode "benchmark" $lock["repo_benchmark"] $repo
-if (Test-Path -LiteralPath (Join-Path $repo ".git")) {
-    # The tag marks the authors' original commit (used by scripts\check_package.py); a bundle snapshot is not that commit.
-    if ($srcBench -in "github", "fork") { [void](Invoke-Logged $script:GitExe @("-C", $repo, "tag", "upstream-original")) }
-    Add-Content -LiteralPath (Join-Path $repo ".git\info\exclude") -Encoding ASCII -Value @("/weights/", "/evaluation/", "/python_exe.txt", "__pycache__/", "*.pyc")
-}
-$srcEval = "not installed"
-if ($wantEval) { $srcEval = Get-UpstreamCode "toolkit" $lock["repo_toolkit"] (Join-Path $repo "evaluation") }
-
-Log "Copying our files (overlay) on top"
-$ov = Join-Path $script:Master "overlay\repo"
+Step "3 of 6: Model files (445 MB)"
+$checksums = Join-Path $script:Master "overlay\repo\checksums.txt"
 $n = 0
-foreach ($file in Get-ChildItem -LiteralPath $ov -Recurse -File -Force) {
-    $rel = $file.FullName.Substring($ov.Length + 1)
-    if ($rel -like "evaluation\*" -and -not $wantEval) { continue }
-    $dst = Join-Path $repo $rel
-    if (Test-Path -LiteralPath $dst) { Fail "overlay file would overwrite an authors' file: $rel" }
-    $dd = Split-Path $dst -Parent
-    if (-not (Test-Path -LiteralPath $dd)) { New-Item -ItemType Directory -Path $dd | Out-Null }
-    Copy-Item -LiteralPath $file.FullName -Destination $dst
-    $n++
-}
-Log "  $n overlay files copied"
-
-# ================================================================== 4. docs, weights, data
-Step "Docs, weights and data from the master"
-$docsDst = Join-Path $script:Pkg "docs"
-New-Item -ItemType Directory -Force -Path $docsDst | Out-Null
-foreach ($item in Get-ChildItem -LiteralPath (Join-Path $script:Master "docs") -Force) {
-    if ($item.Name -eq "archive") { continue }
-    Copy-Item -LiteralPath $item.FullName -Destination $docsDst -Recurse -Force
-}
-Log "  docs copied ($(Fmt (Get-FolderBytes $docsDst)))"
-$wSrc = Join-Path $script:Master "weights"
-$wDst = Join-Path $repo "weights"
-if (Test-Path -LiteralPath $wSrc) {
-    Log "Copying weights from $wSrc to $wDst"
-    $rc = Invoke-Logged "robocopy.exe" @($wSrc, $wDst, "/E", "/R:2", "/W:2", "/NP", "/NFL", "/NDL", "/NJH")
-    if ($rc -ge 8) { Fail "copying the weights failed (robocopy $rc)" }
-} else { Log "No weights in the master ($wSrc) - they will be downloaded" }
-# Download every weight file that is still missing or has the wrong size (e.g. the master is a git clone).
-$wl = $lock["weights"]
-foreach ($line in Get-Content -LiteralPath (Join-Path $repo "checksums.txt")) {
+foreach ($line in Get-Content -LiteralPath $checksums) {
     if (-not $line -or $line.StartsWith("#")) { continue }
     $parts = $line -split "\s+", 3
-    $wf = Join-Path $repo ($parts[2] -replace "/", "\")
-    if ((Test-Path -LiteralPath $wf) -and (Get-Item -LiteralPath $wf).Length -eq [int64]$parts[1]) { continue }
-    if (-not $wl -or -not $wl.base_url -or $wl.base_url -match "OWNER/REPO") {
-        Fail "weight file missing: $($parts[2]). Put the weights\ folder into the master, or set base_url in the [weights] section of install\external_tools.lock."
-    }
     $asset = ($parts[2] -replace "^weights/", "") -replace "/", "__"
-    $wd = Split-Path $wf -Parent
-    if (-not (Test-Path -LiteralPath $wd)) { New-Item -ItemType Directory -Force -Path $wd | Out-Null }
-    $t = @{ file = (Split-Path $wf -Leaf); size = $parts[1]; sha256 = $parts[0]; url = "$($wl.base_url.TrimEnd('/'))/$asset"; fallback = $(if ($wl.fallback) { "$($wl.fallback.TrimEnd('/'))/$asset" } else { "" }) }
-    [void](Get-Verified $t $wd)
+    [void](Get-Pinned @{ file = $asset; size = $parts[1]; sha256 = $parts[0]; url = "$($lock['weights'].base_url)/$asset"; fallback = "" } "weights")
+    $n++
 }
-Test-Weights $repo (Join-Path $repo "checksums.txt")
+if ($n -ne 5) { Fail "expected 5 model files in checksums.txt, found $n" }
+
+Step "4 of 6: The project"
+$repo = Join-Path $script:Pkg "repo"
+$list = Join-Path $script:Master $lock["repo_benchmark"].verify
+if ((Test-Path -LiteralPath $repo) -and (Test-Sha1List $repo $list).Bad.Count -eq 0) { Log "the authors' code is complete" }
+else {
+    $new = Join-Path $script:Dl "code"
+    [void](Get-UpstreamCode "benchmark" $lock["repo_benchmark"] $new)
+    Copy-Tree $new $repo
+}
+foreach ($line in Get-Content -LiteralPath $list -Encoding UTF8) {
+    if ($line -and (Test-Path -LiteralPath (Join-Path $script:Master ("overlay\repo\" + $line.Substring($line.IndexOf(" ") + 1))))) { Fail "our file would replace an authors' file: $line" }
+}
+Copy-Tree (Join-Path $script:Master "overlay") $script:Pkg
+Copy-Tree (Join-Path $script:Master "docs") (Join-Path $script:Pkg "docs")
+Copy-Item -LiteralPath (Join-Path $script:Master "README.md") -Destination $script:Pkg -Force
+foreach ($r in "repo_benchmark", "repo_toolkit") { Copy-Item -LiteralPath (Join-Path $script:Master $lock[$r].verify) -Destination (Join-Path $script:Pkg "setup") -Force }
 foreach ($d in "data\input", "data\output", "data\work") { New-Item -ItemType Directory -Force -Path (Join-Path $script:Pkg $d) | Out-Null }
-if ($wantInput) {
-    Log "Copying data\input ($(Fmt $inputBytes))"
-    $rc = Invoke-Logged "robocopy.exe" @($inputDir, (Join-Path $script:Pkg "data\input"), "/E", "/R:2", "/W:2", "/NP", "/NFL", "/NDL", "/NJH")
-    if ($rc -ge 8) { Fail "copying data\input failed (robocopy $rc)" }
+Copy-Item -LiteralPath (Join-Path $script:Master "data\input\README.txt") -Destination (Join-Path $script:Pkg "data\input") -Force
+
+Step "5 of 6: Evaluation toolkit (optional part)"
+if (Test-Kept "offline/toolkit/toolkit.zip") { Log "already here: toolkit.zip" }
+else {
+    $new = Join-Path $script:Dl "toolkit"
+    [void](Get-UpstreamCode "toolkit" $lock["repo_toolkit"] $new)
+    New-Item -ItemType Directory -Force -Path (Join-Path $script:Off "toolkit") | Out-Null
+    Copy-Item -LiteralPath (Join-Path $script:Master "overlay\repo\evaluation\evaluate_one_sequence.py") -Destination $new
+    if ((Invoke-Logged $script:Tar @("-a", "-cf", (Join-Path $script:Off "toolkit\toolkit.zip"), "--exclude", "./.git", "-C", $new, ".")) -ne 0) { Fail "could not pack the evaluation toolkit" }
 }
 
-# ================================================================== 5. Python environment
-Step "Python environment (conda-forge explicit list + hash-locked pip)"
-$rc = Invoke-Logged $condaExe @("create", "-y", "-q", "-p", $envDir, "--file", (Join-Path $script:Inst $lock["python"]["conda_explicit"].Replace("install\", "")))
-if ($rc -ne 0 -or -not (Test-Path -LiteralPath $py)) { Fail "creating the conda env failed (exit $rc)" }
-[void](Invoke-Logged $py @("--version"))
-[void](Invoke-Logged $py @((Join-Path $repo "scripts\detect_gpu.py")))
-$build = (& $py (Join-Path $repo "scripts\detect_gpu.py") --variant).Trim()
-if ($build -notin "cpu", "cu118", "cu121", "cu124", "cu128") { Fail "unknown torch build '$build'" }
-Log "Torch build for this PC: $build"
-$tdMap = @{}
-foreach ($pair in ($lock["python"]["torchdeps_lock"] -split "\s+")) { $k, $v = $pair -split ":", 2; $tdMap[$k] = $v }
-$torchLock = Join-Path $script:Inst ("torch_{0}.lock" -f $build)
-$depsLock = Join-Path $script:Inst $tdMap[$build]
-$commonLock = Join-Path $script:Inst "requirements_common.lock"
-$pipArgs = @("-m", "pip", "install", "--no-deps", "--require-hashes", "--no-input", "--progress-bar", "off")
-$rc = Invoke-Logged $py ($pipArgs + @("-r", $torchLock, "-r", $depsLock, "-r", $commonLock))
-if ($rc -ne 0) {
-    Warn "pip install failed (exit $rc); retrying the torch wheels from $($lock['python']['torch_fallback_host'])"
-    $alt = Join-Path $script:Dl "torch_fallback.lock"
-    (Get-Content -LiteralPath $torchLock) -replace "https://download\.pytorch\.org", $lock["python"]["torch_fallback_host"] | Set-Content -LiteralPath $alt -Encoding ASCII
-    $rc = Invoke-Logged $py ($pipArgs + @("-r", $alt, "-r", $depsLock, "-r", $commonLock))
-    if ($rc -ne 0) { Fail "pip install failed (exit $rc). A hash mismatch or a network problem is shown above." }
-}
-if ((Invoke-Logged $py @("-m", "pip", "check")) -ne 0) { Fail "pip check reports inconsistent packages" }
-[void](Invoke-Logged $py @("-c", "import torch, torchvision; print('torch', torch.__version__, 'torchvision', torchvision.__version__, 'cuda available:', torch.cuda.is_available())"))
-if ($build -ne "cpu" -and -not (($script:LastOutput -join " ") -match "cuda available: True")) { Warn "a GPU build of torch is installed but CUDA is not available" }
-$torchLine = ($script:LastOutput | Select-Object -Last 1)
-
-# ================================================================== 6. setup.bat + PREFLIGHT
-Step "repo\setup.bat (self-test) and PREFLIGHT"
-Set-Content -LiteralPath (Join-Path $repo "python_exe.txt") -Value $py -Encoding ASCII
-$rc = Invoke-Logged "cmd.exe" @("/d", "/c", (Join-Path $repo "setup.bat"))
-$last = ($script:LastOutput | Where-Object { $_.Trim() } | Select-Object -Last 1)
-if ($rc -ne 0 -or $last.Trim() -ne "SETUP: PASS") { Fail "setup.bat did not end with 'SETUP: PASS' (last line: '$last', exit $rc)" }
-Log "SETUP: PASS" "Green"
-$rc = Invoke-Logged "cmd.exe" @("/d", "/c", "echo.|" + (Join-Path $repo "PREFLIGHT.bat"))
-if ($rc -ne 0 -or -not (($script:LastOutput | ForEach-Object { $_.Trim() }) -contains "PREFLIGHT: PASS")) { Fail "PREFLIGHT did not pass (exit $rc). See the summary above and repo\..\data\output\preflight\preflight_log.txt" }
-Log "PREFLIGHT: PASS" "Green"
-$condaTar = (Get-ChildItem -LiteralPath $env:CONDA_PKGS_DIRS -File -Filter "*.conda" -ErrorAction SilentlyContinue | Measure-Object Length -Sum).Sum
-$script:PkgDownloaded = (Get-FolderBytes $env:PIP_CACHE_DIR) + [int64]$(if ($condaTar) { $condaTar } else { 0 })
-Log "Python packages downloaded: $(Fmt $script:PkgDownloaded) (pip cache + conda archives)"
-if (Test-Path -LiteralPath $env:PIP_CACHE_DIR) { Remove-Item -LiteralPath $env:PIP_CACHE_DIR -Recurse -Force; New-Item -ItemType Directory -Path $env:PIP_CACHE_DIR | Out-Null }
-Log "pip cache purged"
-
-# ================================================================== 7. Claude Code (optional)
-$claudeExe = Join-Path $env:USERPROFILE ".local\bin\claude.exe"
-$claudeState = "not installed"
-$wantClaude = $false
-if ($ClaudeCode -eq "yes") { $wantClaude = $true } elseif ($ClaudeCode -eq "no") { $wantClaude = $false }
-else { $wantClaude = Ask-YesNo "Install Claude Code (CLI)?`n`nOfficial installer, stable channel, installed for your Windows user (on C:).`nIt needs a new login after every reboot." $false }
-if ($wantClaude) {
-    Step "Claude Code (official installer, stable channel)"
-    try {
-        $out = Join-Path $script:Dl "claude_install_out.txt"
-        $p = Start-Process -FilePath "cmd.exe" -WorkingDirectory $env:TEMP -Wait -PassThru -NoNewWindow -RedirectStandardOutput $out -RedirectStandardError "$out.err" `
-            -ArgumentList '/d /c set NoDefaultCurrentDirectoryInExePath=&& curl -fsSL https://claude.ai/install.cmd -o install.cmd && .\install.cmd stable && del install.cmd'
-        Get-Content -LiteralPath $out, "$out.err" -ErrorAction SilentlyContinue | ForEach-Object { Log "    $_" }
-        if ($p.ExitCode -ne 0 -or -not (Test-Path -LiteralPath $claudeExe)) {
-            Warn "CMD installer failed (exit $($p.ExitCode)); trying the PowerShell installer"
-            $p = Start-Process -FilePath "powershell.exe" -WorkingDirectory $env:TEMP -Wait -PassThru -NoNewWindow -RedirectStandardOutput $out -RedirectStandardError "$out.err" `
-                -ArgumentList '-NoProfile -ExecutionPolicy Bypass -Command "& ([scriptblock]::Create((irm https://claude.ai/install.ps1))) stable"'
-            Get-Content -LiteralPath $out, "$out.err" -ErrorAction SilentlyContinue | ForEach-Object { Log "    $_" }
-        }
-        if (-not (Test-Path -LiteralPath $claudeExe)) { throw "claude.exe not found at $claudeExe after both installers" }
-        $bash = Join-Path $gitDir "bin\bash.exe"
-        [Environment]::SetEnvironmentVariable("CLAUDE_CODE_GIT_BASH_PATH", $bash, "User")
-        $env:CLAUDE_CODE_GIT_BASH_PATH = $bash
-        $bin = Join-Path $env:USERPROFILE ".local\bin"
-        $up = [Environment]::GetEnvironmentVariable("Path", "User")
-        if (-not (($up -split ";") -contains $bin)) {
-            [Environment]::SetEnvironmentVariable("Path", ($(if ($up) { "$up;$bin" } else { $bin })), "User")
-            Log "  added $bin to the user PATH (new consoles)"
-        }
-        $rc = Invoke-Logged $claudeExe @("--version")
-        $claudeState = "installed: $claudeExe ($(($script:LastOutput | Select-Object -Last 1)))"
-        if ($rc -ne 0) { Warn "claude --version returned $rc" }
-        Log "  CLAUDE_CODE_GIT_BASH_PATH=$bash (user variable)"
-    } catch {
-        Warn "Claude Code was not installed: $($_.Exception.Message). The package itself is fine."
-        $claudeState = "FAILED (warning only): $($_.Exception.Message)"
-    }
+Step "6 of 6: Claude Code (optional part)"
+if (Test-Kept "offline/claude/claude.exe") { Log "already here: claude.exe" }
+else {
+    # Not pinned: the current version of the official "stable" channel, checked with the SHA256 from its own list.
+    $base = $lock["claude_code"].base_url
+    $info = Join-Path $script:Dl "claude.json"
+    [void](Invoke-Logged $script:Curl @("-fsSL", "--retry", "3", "-o", $info, "$base/stable"))
+    $ver = "$(Get-Content -LiteralPath $info -ErrorAction SilentlyContinue)".Trim()
+    if ($ver -notmatch '^\d+\.\d+\.\d+$') { Fail "the version of Claude Code could not be read from $base" }
+    [void](Invoke-Logged $script:Curl @("-fsSL", "--retry", "3", "-o", $info, "$base/$ver/manifest.json"))
+    $m = (Get-Content -LiteralPath $info -Raw | ConvertFrom-Json).platforms.'win32-x64'
+    [void](Get-Pinned @{ file = "claude.exe"; size = "$($m.size)"; sha256 = $m.checksum; url = "$base/$ver/win32-x64/claude.exe"; fallback = "" } "claude")
 }
 
-# ================================================================== 8. launchers, config
-Step "Launchers"
-foreach ($t in "RUN_VIDEO.bat", "SAVE_RESULTS.bat") { Copy-Item -LiteralPath (Join-Path $script:Inst "templates\$t") -Destination $script:Pkg }
-if ($wantClaude -and (Test-Path -LiteralPath $claudeExe)) { Copy-Item -LiteralPath (Join-Path $script:Inst "templates\CLAUDE.bat") -Destination $script:Pkg }
-Copy-Item -LiteralPath (Join-Path $script:Inst "templates\mmuav_env.cmd") -Destination $script:Tools
-Copy-Item -LiteralPath (Join-Path $script:Inst "templates\save_results.ps1") -Destination $script:Tools
+# ================================================================== 3. the list of all files
+Step "Writing the list of all files with their fingerprints"
 Remove-Item -LiteralPath $script:Dl -Recurse -Force -ErrorAction SilentlyContinue
-$elapsed = (Get-Date) - $script:T0
-Set-Content -LiteralPath (Join-Path $script:Pkg "install_config.txt") -Encoding ASCII -Value @(
-    "# written by INSTALL.bat - read by SAVE_RESULTS.bat",
-    "master=$script:Master",
-    "installed=$((Get-Date).ToString('yyyy-MM-dd HH:mm:ss'))",
-    "computer=$env:COMPUTERNAME",
-    "torch_build=$build",
-    "torch=$torchLine",
-    "benchmark_source=$srcBench",
-    "toolkit_source=$srcEval",
-    "claude_code=$claudeState")
-$size = Get-FolderBytes $script:Pkg
-
-# ================================================================== 9. summary
-Step "Summary"
-Log ("INSTALL: PASS in {0:mm\:ss} (min:sec)" -f $elapsed) "Green"
-Log "Install path:   $script:Pkg  ($(Fmt $size))"
-Log "Downloaded:     $(Fmt ($script:Downloaded + $script:PkgDownloaded)) (tools + code: $(Fmt $script:Downloaded); Python packages: $(Fmt $script:PkgDownloaded); Claude Code not counted)"
-Log "Torch build:    $build  ($torchLine)"
-Log "Authors' code:  benchmark from $srcBench; evaluation toolkit: $srcEval"
-Log "Claude Code:    $claudeState"
-Log "Warnings:       $($script:Warnings.Count)"
-foreach ($w in $script:Warnings) { Log "  - $w" }
-Log ""
-Log "How to run:     $script:Pkg\RUN_VIDEO.bat   (selection windows; or --help for the command line)"
-Log "Save results:   $script:Pkg\SAVE_RESULTS.bat (copies data\output folders back to $script:Master\data\output)"
-if (Test-Path -LiteralPath (Join-Path $script:Pkg "CLAUDE.bat")) { Log "Claude Code:    $script:Pkg\CLAUDE.bat" }
-Log ""
-Log "If this PC clears C: at every restart, run SAVE_RESULTS.bat before shutting down." "Yellow"
-if ($wantClaude) { Log "Claude Code needs a new login after every reboot." "Yellow" }
-Save-LogToMaster
+Set-Content -LiteralPath $tag -Value $Torch -Encoding ASCII
+$rows = New-Object System.Collections.Generic.List[string]
+$rels = @(Get-ChildItem -LiteralPath $script:Off -Recurse -File | Where-Object { $_.FullName -ne $listFile } | ForEach-Object { $_.FullName.Substring($script:Pkg.Length + 1) })
+$rels += @(Get-Content -LiteralPath $list -Encoding UTF8 | Where-Object { $_ } | ForEach-Object { "repo\" + ($_.Substring($_.IndexOf(" ") + 1) -replace "/", "\") })
+foreach ($s in @(@("overlay", ""), @("docs", "docs\"))) {
+    $from = Join-Path $script:Master $s[0]
+    # The evaluation script belongs to the optional toolkit, which brings its own copy.
+    $rels += @(Get-ChildItem -LiteralPath $from -Recurse -File -Force | ForEach-Object { $s[1] + $_.FullName.Substring($from.Length + 1) } | Where-Object { $_ -notlike "repo\evaluation\*" -and $_ -notlike "*__pycache__*" })
+}
+foreach ($r in $rels) {
+    $f = Join-Path $script:Pkg $r
+    $rows.Add(("{0} {1} {2}" -f (Get-FileHash -LiteralPath $f -Algorithm SHA256).Hash, (Get-Item -LiteralPath $f -Force).Length, ($r -replace "\\", "/")))
+}
+[IO.File]::WriteAllLines($listFile, $rows)
+$size = Fmt (Get-ChildItem -LiteralPath $script:Off -Recurse -File | Measure-Object Length -Sum).Sum
+Log ("INSTALL: PASS in {0:mm\:ss}. {1} files, installation files: {2}, PyTorch build {3}" -f ((Get-Date) - $script:T0), $rows.Count, $size, $Torch) "Green"
+Log "Open the program with $script:Pkg\START.bat"
 if ($script:Interactive) {
-    [void](Show-Box ("Installation finished in {0:mm\:ss}.`n`nInstalled to: {1}`nRun: RUN_VIDEO.bat`n`nIf this PC clears C: at every restart, run SAVE_RESULTS.bat before shutting down.{2}" -f $elapsed, $script:Pkg, $(if ($wantClaude) { "`nClaude Code needs a new login after every reboot." } else { "" })) "MM-UAV install")
+    $r = Show-Box ("Everything is in the folder:`n`n    $script:Pkg`n`nFrom now on no internet is needed. Open START.bat in that folder, and click 'Install Dependencies' the first time.`n`nOpen it now?") "YesNo" "Information"
+    if ($r -eq "Yes") { Start-Process -FilePath (Join-Path $script:Pkg "START.bat") -WorkingDirectory $script:Pkg }
 }
 exit 0

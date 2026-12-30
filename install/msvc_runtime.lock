@@ -1,0 +1,4 @@
+# Microsoft Visual C++ runtime files that PyTorch needs, as a Python package: they are put next to python.exe,
+# so that nothing has to be installed in Windows.
+msvc-runtime==14.42.34433 \
+    --hash=sha256:89574bc376a48e349f97b6dde289367b0a32dedaf3774ef64ed4330e9823e09c

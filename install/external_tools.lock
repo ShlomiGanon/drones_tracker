@@ -1,30 +1,32 @@
 # external_tools.lock - every public download INSTALL.bat fetches (read by install\install.ps1).
 # Format: [section] then "key = value". Lines starting with # are comments.
 # sha256 = official value (hash_src says where it is published). Install STOPS on any hash mismatch.
-# Nothing listed here is stored on the master. Updated 2026-11-09 (Phase B).
+# Nothing listed here is stored in the Git repository. INSTALL.bat puts it into the folder offline\ of the new folder.
 
-[miniconda]
-# Always installed privately into <install>\tools\miniconda3 (never reuses an existing conda).
-version  = 26.9.4-0 (base Python 3.12)
-file     = Miniconda3-py312_26.9.4-0-Windows-x86_64.exe
-url      = https://repo.anaconda.com/miniconda/Miniconda3-py312_26.9.4-0-Windows-x86_64.exe
-fallback = https://mirrors.tuna.tsinghua.edu.cn/anaconda/miniconda/Miniconda3-py312_26.9.4-0-Windows-x86_64.exe
-size     = 157250856
-sha256   = bc4f30db9714138cabad3f6e5cc23dbd30cdf4655dfef77baebbf55b2f68ff3f
-hash_src = index table of https://repo.anaconda.com/miniconda/
+[python]
+# A complete Python in one file, unpacked into tools\python. Nothing is registered in Windows.
+version  = 3.10.20 (python-build-standalone 20260504, install_only_stripped)
+file     = cpython-3.10.20+20260504-x86_64-pc-windows-msvc-install_only_stripped.tar.gz
+url      = https://github.com/astral-sh/python-build-standalone/releases/download/20260504/cpython-3.10.20%2B20260504-x86_64-pc-windows-msvc-install_only_stripped.tar.gz
+fallback =
+size     = 22258205
+sha256   = eb428f5836f7b3593bdae123c2f8512dac13b4014b372a3da1313debeec9b8e0
+hash_src = GitHub release asset digest
+# The packages: install\torch_<build>.lock, torchdeps_*.lock, requirements_common.lock, msvc_runtime.lock, filterpy.lock.
+torch_fallback_host = https://download-r2.pytorch.org
 
 [ffmpeg]
-# gyan.dev "essentials": smallest build with libx264, mjpeg/mpeg4, fps/scale, concat, ffprobe. Extracted with Windows' tar.exe.
+# gyan.dev "essentials": smallest build with libx264, mjpeg/mpeg4, fps/scale, concat, ffprobe. The .zip, because the tar.exe of Windows 10 cannot unpack .7z.
 version  = 9.0.2 essentials_build
-file     = ffmpeg-9.0.2-essentials_build.7z
-url      = https://github.com/GyanD/codexffmpeg/releases/download/9.0.2/ffmpeg-9.0.2-essentials_build.7z
-fallback = https://www.gyan.dev/ffmpeg/builds/packages/ffmpeg-9.0.2-essentials_build.7z
-size     = 35430500
-sha256   = 4705843ccaaf54257c16ad90f3e952ece33c17df964ecf7bfdbb0f49c7171077
-hash_src = GitHub release asset digest = gyan.dev ffmpeg-release-essentials.7z.sha256 (recomputed 2026-11-09)
+file     = ffmpeg-9.0.2-essentials_build.zip
+url      = https://github.com/GyanD/codexffmpeg/releases/download/9.0.2/ffmpeg-9.0.2-essentials_build.zip
+fallback = https://www.gyan.dev/ffmpeg/builds/packages/ffmpeg-9.0.2-essentials_build.zip
+size     = 114768076
+sha256   = 60f467265b1e312373dbcd92200c2618a74850f98d3d078e94296bb3fa2047ba
+hash_src = GitHub release asset digest = gyan.dev ffmpeg-release-essentials.zip.sha256
 
 [git]
-# PortableGit (has bin\bash.exe for Claude Code). Extracted with "<file> -y -o<dir>", then post-install.bat.
+# PortableGit (has bin\bash.exe for Claude Code). Unpacked with "<file> -y -o<dir>".
 version  = 2.56.0.windows.4
 file     = PortableGit-2.56.0.4-64-bit.7z.exe
 url      = https://github.com/git-for-windows/git/releases/download/v2.56.0.windows.4/PortableGit-2.56.0.4-64-bit.7z.exe
@@ -34,7 +36,7 @@ sha256   = b1f3e52216e2ed6882d1bebfd4d3fdf319bec40d2edbbf9fd26ec4fd3fce7ed1
 hash_src = release notes of v2.56.0.windows.4 (recomputed 2026-11-09)
 
 [repo_benchmark]
-# Authors' tracker code -> <install>\repo\ (assets\ skipped). Sources tried in order: github, codeload, fork, bundle.
+# Authors' tracker code -> repo\ (assets\ skipped). Sources tried in order: github, codeload, fork, bundle.
 github   = https://github.com/JJGU2291/MM-UAV-Benchmark.git
 commit   = 5051e4451a2b66dba9128fb0f766832152e7d120
 codeload = https://codeload.github.com/JJGU2291/MM-UAV-Benchmark/zip/5051e4451a2b66dba9128fb0f766832152e7d120
@@ -44,7 +46,7 @@ verify   = install\upstream_benchmark.sha1
 exclude  = assets
 
 [repo_toolkit]
-# Authors' evaluation toolkit -> <install>\repo\evaluation\ (only with the toolkit option).
+# Authors' evaluation toolkit -> offline\toolkit\toolkit.zip.
 github   = https://github.com/JJGU2291/MM-UAV-Evaluation-ToolKit.git
 commit   = a468fb66db9e67c00357e1bd3f169745c389bab7
 codeload = https://codeload.github.com/JJGU2291/MM-UAV-Evaluation-ToolKit/zip/a468fb66db9e67c00357e1bd3f169745c389bab7
@@ -53,27 +55,11 @@ bundle   = install\upstream_backup\toolkit.bundle
 verify   = install\upstream_toolkit.sha1
 exclude  =
 
-[python]
-# Env: conda-forge Python 3.10.22 from an explicit list (exact URLs + sha256), no solver, no defaults channel.
-conda_explicit = install\conda_explicit_win64.txt
-# pip: --require-hashes --no-deps. torch_<build>.lock chosen by repo\scripts\detect_gpu.py.
-torch_lock     = install\torch_{build}.lock
-torchdeps_lock = cpu:torchdeps_torch251.lock cu118:torchdeps_torch251.lock cu121:torchdeps_torch251.lock cu124:torchdeps_torch251.lock cu128:torchdeps_torch271.lock
-common_lock    = install\requirements_common.lock
-torch_fallback_host = https://download-r2.pytorch.org
-
 [claude_code]
-# The ONLY unpinned item (it updates itself). Official native installer, stable channel. Optional; a failure is a warning.
-cmd      = curl -fsSL https://claude.ai/install.cmd -o install.cmd && install.cmd stable && del install.cmd
-ps       = & ([scriptblock]::Create((irm https://claude.ai/install.ps1))) stable
-exe      = %USERPROFILE%\.local\bin\claude.exe
+# The only item without a fixed version: the "stable" version of the day, checked with the SHA256 of the official list.
+base_url = https://downloads.claude.ai/claude-code-releases
 
 [weights]
-# Model weights (5 files, ~445 MB) - too large for the git repository. Used only when <master>\weights\ is
-# missing or incomplete (e.g. a fresh git clone). Files go straight into <install>\repo\weights\ and are checked
-# against overlay\repo\checksums.txt (SHA256 + size).
-# Asset name on the release = path from checksums.txt without "weights/", with "/" replaced by "__", e.g.
-#   weights/YOLOX_outputs/yolox_s_2_stream/best_ckpt.pth.tar -> YOLOX_outputs__yolox_s_2_stream__best_ckpt.pth.tar
-# base_url = the public GitHub release that holds the 5 files (fallback is optional, e.g. a mirror with the same asset names).
+# Model files (5 files, 445 MB), checked with overlay\repo\checksums.txt (SHA256 + size).
+# Name on the release = path in checksums.txt without "weights/", with "/" replaced by "__".
 base_url = https://github.com/ShlomiGanon/drones_tracker/releases/download/weights-v1
-fallback =
