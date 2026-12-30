@@ -77,7 +77,7 @@ The menu, the results and the solutions to common problems are described in the 
 | What you see in INSTALL.bat | What to do |
 |---|---|
 | "Some installation files could not be downloaded" | Check the connection and run `INSTALL.bat` again. It continues where it stopped. |
-| "The branch ... could not be read from GitHub" | Check the connection. After many downloads from the same network, wait an hour. |
+| "GitHub could not be reached" | Check the connection (and any company or college proxy). |
 | "The path must have no spaces ..." | Choose a simple place such as `C:\` or `D:\`. |
 | "The project could not be unpacked" | Close the program, check the free space, and run `INSTALL.bat` again. |
 

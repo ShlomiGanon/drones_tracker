@@ -66,8 +66,10 @@ New-Item -ItemType Directory -Force -Path $Folder | Out-Null
 
 # ---------------------------------------------------------------- 2. the newest version of the project
 Write-Host "`n=== The project: newest version of the branch '$Branch' ===" -ForegroundColor Cyan
-try { $commit = (Invoke-RestMethod -UseBasicParsing -Uri "https://api.github.com/repos/$Project/commits/$([Uri]::EscapeDataString($Branch))").sha }
-catch { Stop-Install "The branch '$Branch' could not be read from GitHub. Please check your internet connection.`n$($_.Exception.Message)" }
+$refs = (& $Curl -sL --fail --retry 3 "https://github.com/$Project.git/info/refs?service=git-upload-pack") -join "`n"
+if ($LASTEXITCODE -ne 0) { Stop-Install 'GitHub could not be reached. Please check your internet connection.' }
+if ($refs -notmatch ('([0-9a-f]{40}) refs/heads/' + [regex]::Escape($Branch) + '(\n|$)')) { Stop-Install "The project has no branch '$Branch'." }
+$commit = $Matches[1]
 Write-Host "commit $commit"
 $zip = Join-Path $Folder 'project.zip'
 & $Curl -L --fail --retry 3 --progress-bar -o $zip "https://codeload.github.com/$Project/zip/$commit"
