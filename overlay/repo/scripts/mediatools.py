@@ -27,6 +27,8 @@ def _which(name):
     if p:
         return p
     for c in (
+        # the copy that START.bat downloads into <project>/tools/ffmpeg
+        Path(__file__).resolve().parent.parent.parent / "tools" / "ffmpeg" / f"{name}.exe",
         Path(os.environ.get("LOCALAPPDATA", "")) / "Microsoft" / "WinGet" / "Links" / f"{name}.exe",
         Path(os.environ.get("ProgramFiles", r"C:\Program Files")) / "ffmpeg" / "bin" / f"{name}.exe",
         Path(r"C:\ffmpeg\bin") / f"{name}.exe",
@@ -47,7 +49,7 @@ def ffprobe_exe():
 def require_ffmpeg():
     a, b = ffmpeg_exe(), ffprobe_exe()
     if not a or not b:
-        raise MediaError("ffmpeg/ffprobe not found. Install ffmpeg (see docs\\RUN_STEPS.md) and open a new console.")
+        raise MediaError("ffmpeg/ffprobe not found. Click 'Install Dependencies' in the menu to add it.")
     return a, b
 
 

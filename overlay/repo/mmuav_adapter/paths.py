@@ -25,7 +25,6 @@ TOOLS = REPO / "tools"
 AUTHORS_TRACKER = TOOLS / "masort-multi2-event.py"
 EXP_DIR = REPO / "yolox" / "exps" / "example" / "custom"
 CHECKSUMS = REPO / "checksums.txt"
-PYTHON_EXE_TXT = REPO / "python_exe.txt"
 
 
 def weights_dir(override=None) -> Path:

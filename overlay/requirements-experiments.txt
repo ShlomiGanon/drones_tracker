@@ -1,0 +1,4 @@
+# Only for the experiments (the button "Repeat the Experiments"): OC-SORT, one of the compared trackers, uses it.
+# It is in the checklist of "Install Dependencies". By hand:
+#   .venv\Scripts\python.exe -m pip install -r requirements-experiments.txt
+filterpy==2.0.0

@@ -7,15 +7,13 @@
 3. verifies the default paths (and the MMUAV_WEIGHTS_DIR override)
 4. verifies the pure-NumPy cython_bbox against the original formula
 5. scans our files for hard-coded absolute paths
-6. verifies that every authors' file is byte-identical to tag upstream-original
+6. verifies that every authors' file is byte-identical to commit 5051e44 (setup\\upstream_benchmark.sha1)
 """
 import hashlib
 import importlib
 import os
 import py_compile
 import re
-import shutil
-import struct
 import subprocess
 import sys
 from pathlib import Path
@@ -30,14 +28,12 @@ shims.install(filter_build_prints=False)
 from mmuav_adapter import paths, runtime  # noqa: E402
 
 # our files / folders inside repo\ (everything else tracked by the tag is the authors')
-OURS_TOP = {"mmuav_adapter", "scripts", "weights", "evaluation", ".venv", ".git", "setup.bat", "run_video.bat",
-            "PREFLIGHT.bat", "requirements-portable.txt", "requirements-core.txt", "checksums.txt",
-            ".gitattributes", "python_exe.txt", "PORTABLE_README.md"}
+OURS_TOP = {"mmuav_adapter", "scripts", "weights", "evaluation", "checksums.txt"}
 OUR_PY = sorted(list((REPO / "mmuav_adapter").glob("*.py")) + list((REPO / "scripts").glob("*.py"))
                 + [REPO / "evaluation" / "evaluate_one_sequence.py"])
-OUR_TEXT = OUR_PY + [REPO / f for f in ("setup.bat", "run_video.bat", "PREFLIGHT.bat", "requirements-portable.txt",
-                                        "requirements-core.txt", "checksums.txt", ".gitattributes",
-                                        "PORTABLE_README.md")]
+OUR_TEXT = OUR_PY + [REPO / "checksums.txt"]
+# list of the authors' files with their git blob SHA-1 at commit 5051e44
+UPSTREAM_LIST = REPO.parent / "setup" / "upstream_benchmark.sha1"
 # install-location candidates searched for, not package paths
 ALLOWED_ABS = [r"C:\miniconda3", r"C:\anaconda3", r"C:\ffmpeg\bin", r"C:\Program Files"]
 ENTRY_SCRIPTS = ["run_video.py", "selftest.py", "check_package.py", "check_checkpoints.py", "check_pipeline.py",
@@ -170,67 +166,24 @@ def check_abs_paths():
 
 
 # ------------------------------------------------------------------ 6
-def _git():
-    g = shutil.which("git")
-    if g:
-        return g
-    for c in (Path(os.environ.get("ProgramFiles", r"C:\Program Files")) / "Git" / "cmd" / "git.exe",
-              Path(os.environ.get("LOCALAPPDATA", "")) / "Programs" / "Git" / "cmd" / "git.exe"):
-        if c.is_file():
-            return str(c)
-    return None
-
-
 def blob_sha1(p):
     data = Path(p).read_bytes()
     return hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest()
 
 
-def tag_files_from_index():
-    """Fallback without git: blob ids from .git\\index (valid while no authors' file is staged)."""
-    raw = (REPO / ".git" / "index").read_bytes()
-    sig, ver, n = struct.unpack(">4sLL", raw[:12])
-    if sig != b"DIRC" or ver not in (2, 3):
-        raise RuntimeError(f"unsupported index version {ver}")
-    pos, out = 12, {}
-    for _ in range(n):
-        sha = raw[pos + 40:pos + 60].hex()
-        flags = struct.unpack(">H", raw[pos + 60:pos + 62])[0]
-        hdr = 62 + (2 if (ver == 3 and flags & 0x4000) else 0)
-        end = raw.index(b"\0", pos + hdr)
-        name = raw[pos + hdr:end].decode("utf-8")
-        entry_len = end - pos + 1
-        pos += (entry_len + 7) // 8 * 8
-        out[name] = sha
-    return out
-
-
 def check_authors_untouched():
-    git = _git()
-    if git:
-        r = run([git, "-C", str(REPO), "ls-tree", "-r", "upstream-original"])
-        if r.returncode != 0:
-            report("authors' files identical to upstream-original", False, r.stderr.strip())
-            return
-        tag = {}
-        for line in r.stdout.splitlines():
-            meta, path = line.split("\t", 1)
-            tag[path] = meta.split()[2]
-        source = "git tag upstream-original"
-    else:
-        tag = tag_files_from_index()
-        source = ".git\\index (git not found)"
-    present = absent = 0
+    """Every authors' file must still match commit 5051e44 (list in setup/upstream_benchmark.sha1)."""
+    tag = {}
+    for line in UPSTREAM_LIST.read_text(encoding="utf-8").splitlines():
+        if line.strip():
+            sha, path = line.strip().split(" ", 1)
+            tag[path] = sha
     diff = []
     for path, sha in tag.items():
         f = REPO / path
-        if not f.exists():
-            absent += 1
-            if not path.startswith("assets/"):
-                diff.append(f"missing {path}")
-            continue
-        present += 1
-        if blob_sha1(f) != sha:
+        if not f.is_file():
+            diff.append(f"missing {path}")
+        elif blob_sha1(f) != sha:
             diff.append(f"changed {path}")
     added = []
     tracked_dirs = {p.split("/")[0] for p in tag if "/" in p}
@@ -246,21 +199,16 @@ def check_authors_untouched():
         if f.is_file() and f.name not in tag and f.name not in OURS_TOP:
             added.append(f.name)
     ok = not diff and not added
-    report(f"authors' files byte-identical to upstream-original ({source})", ok,
-           f"{present} files identical, {absent} excluded by sparse checkout (assets/)"
+    report(f"authors' files byte-identical to commit 5051e44 ({UPSTREAM_LIST.name})", ok,
+           f"{len(tag) - len(diff)} of {len(tag)} files identical"
            + (f"; differences: {diff[:5]}" if diff else "") + (f"; files added to the authors' tree: {added[:5]}" if added else ""))
-    if git:
-        r = run([git, "-C", str(REPO), "diff", "--stat", "upstream-original", "--", "."]
-                + [f":(exclude){p}" for p in sorted(OURS_TOP - {'.git', '.venv', 'weights', 'evaluation', 'python_exe.txt'})])
-        report("git diff --stat upstream-original over the authors' files is empty", r.returncode == 0 and not r.stdout.strip(),
-               r.stdout.strip()[:300])
 
 
 def main():
     import argparse
 
     argparse.ArgumentParser(description="Package integrity check: compile/imports, --help, paths, "
-                                        "cython_bbox, absolute-path scan, authors' files vs upstream-original.").parse_args()
+                                        "cython_bbox, absolute-path scan, authors' files vs the pinned commit.").parse_args()
     print(f"package root: {paths.ROOT}")
     for fn in (check_compile_and_imports, check_help, check_paths, check_bbox, check_abs_paths, check_authors_untouched):
         try:

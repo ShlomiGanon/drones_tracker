@@ -1,8 +1,0 @@
-# PyTorch for the portable package (installed by setup.bat).
-# setup.bat chooses the build with scripts\detect_gpu.py and installs from
-#   https://download.pytorch.org/whl/<build>     <build> = cpu | cu118 | cu121 | cu124
-# For cu128 (RTX 50-series) setup.bat installs torch==2.7.1 torchvision==0.22.1 instead,
-# because torch 2.5.1 has no build for those GPUs.
-# Python 3.10 (conda-forge or python.org).
-torch==2.5.1
-torchvision==0.20.1

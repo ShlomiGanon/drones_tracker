@@ -1,13 +1,14 @@
 """Run the authors' MMA-SORT tracker on your own video(s).
 
-Double-click run_video.bat (no arguments): three selection windows open
+Normal use: double-click START.bat and click "Track Drones in a Video".
+Run without arguments, this script opens its own selection windows
 (RGB required, IR optional, EVENT optional), then a confirmation window.
 
-Command line (advanced):
-  run_video.bat --rgb <path> [--ir <path>] [--event <video or folder>]
+Command line (advanced, from the project folder):
+  .venv\\Scripts\\python.exe repo\\scripts\\run_video.py --rgb <path> [--ir <path>] [--event <video or folder>]
                 [--variant defconv|stn] [--device auto|gpu|cpu] [--fp16]
                 [--keep-frames] [--no-video] [--confirm] [--dry-run] [--frames-only]
-  run_video.bat <video> [stn]        (old form: RGB only)
+  run_video.py <video> [stn]         (old form: RGB only)
 
 A bare file name is looked up in data\\input\\.
 
@@ -83,7 +84,7 @@ class RunLog:
 # ------------------------------------------------------------------ arguments
 def make_parser():
     p = argparse.ArgumentParser(
-        prog="run_video.bat",
+        prog="run_video.py",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         description=(
             "Run the authors' MMA-SORT tracker (MM-UAV paper) on your own video(s).\n"
@@ -94,7 +95,7 @@ def make_parser():
         epilog=(
             "modes: rgb | rgb-ir | rgb-ev | rgb-ir-ev (there is no IR-only mode)\n"
             "output: data\\output\\<rgb name>_<mode>_<variant>\\ ; existing folders get _2, _3, ...\n"
-            "old form: run_video.bat <video> [stn]   (RGB only)\n"
+            "old form: run_video.py <video> [stn]   (RGB only)\n"
             "full reference: ..\\docs\\README_RUN.md"
         ),
     )
@@ -215,7 +216,7 @@ def main(argv=None):
         if len(args.legacy) > 1:
             lv = args.legacy[1].lower()
             if lv not in ("stn", "defconv", "def") or len(args.legacy) > 2:
-                log(f"ERROR: unexpected arguments {args.legacy[1:]} (old form: run_video.bat <video> [stn])", err=True)
+                log(f"ERROR: unexpected arguments {args.legacy[1:]} (old form: run_video.py <video> [stn])", err=True)
                 return EXIT_ERROR
             legacy_variant = "stn" if lv == "stn" else "defconv"
     variant = args.variant or legacy_variant or "defconv"
@@ -383,7 +384,7 @@ def main(argv=None):
     if probe_path.count("rgb") != 1 or not paths.is_ascii(probe_path):
         drop_work_dir()
         log(f"ERROR: the package path is not usable by the authors' code: {probe_path} "
-            "(must be ASCII-only with no 'rgb' in it). Move the package (see docs\\RUN_STEPS.md).", err=True)
+            "(must be ASCII-only with no 'rgb' in it). Move the project to a simple folder such as C:\\drone-tracker.", err=True)
         return EXIT_ERROR
     mod = runtime.load_authors_module()
     authors_argv = runtime.build_authors_argv(paths.WORK_DIR / "w<id>", variant, use_event,

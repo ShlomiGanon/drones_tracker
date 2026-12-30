@@ -1,0 +1,21 @@
+# Python packages used by the drone tracker (tested with Python 3.10 on Windows).
+# The button "Install Dependencies" in START.bat installs these. To install them by hand:
+#   .venv\Scripts\python.exe -m pip install -r requirements.txt
+#
+# PyTorch is NOT listed here, because the right version depends on your graphics card.
+# START.bat picks it for you. By hand, for example for a recent NVIDIA card:
+#   .venv\Scripts\python.exe -m pip install torch==2.5.1 torchvision==0.20.1 --index-url https://download.pytorch.org/whl/cu124
+# (use .../whl/cpu without an NVIDIA card; RTX 50-series cards need torch==2.7.1 torchvision==0.22.1 from .../whl/cu128)
+
+numpy==1.26.4
+opencv-python==4.10.0.84
+loguru==0.7.2
+scipy==1.13.1
+lap==0.5.12
+Pillow==10.4.0
+thop==0.1.1.post2209072238
+tabulate==0.9.0
+tqdm==4.66.5
+# pycocotools 2.0.8 has ready-made Windows packages (no compiler needed) and brings matplotlib along
+pycocotools==2.0.8
+matplotlib==3.10.9
