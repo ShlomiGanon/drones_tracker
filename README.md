@@ -24,7 +24,7 @@ another drive.
 2. Double-click **`INSTALL.bat`** and choose a place. `C:\` gives the folder `C:\mmuav_portable`.
    This is the only step that needs the internet.
 3. Open the new folder and double-click **`START.bat`**. A window with buttons opens.
-4. Click **Install Dependencies**, then **Install**. This takes about @MIN@ minutes and uses only the files in the folder.
+4. Click **Install Dependencies**, then **Install**. This takes about 5-10 minutes and uses only the files in the folder.
 5. Click **Track Drones in a Video** and choose your video.
 
 No GitHub account, no administrator rights and no typing are needed.
@@ -35,7 +35,7 @@ No GitHub account, no administrator rights and no typing are needed.
 
 - **Windows 10 or 11, 64-bit.**
 - **An internet connection for `INSTALL.bat`.** It downloads about 3.5 GB with an NVIDIA card.
-- **At least 12 GB of free disk space.** The finished folder needs about @FULL@ GB with an NVIDIA card.
+- **At least 12 GB of free disk space.** The finished folder needs about 9.5 GB with an NVIDIA card.
 - **Recommended: an NVIDIA graphics card** with its normal driver. The driver is the one thing that is not in the folder.
   Without a card or driver everything still works, but tracking is very slow.
 
