@@ -18,7 +18,7 @@ def work_folder():
 
 WORK = work_folder()
 DATA = WORK / "data"
-OUTPUTS = WORK / "outputs"
+OUTPUTS = ROOT / "data" / "output" if ROOT in WORK.parents else WORK / "outputs"
 CAMERAS = ("rgb", "ir")
 LABEL_STEP = 20                 # labels exist on frames 1, 21, 41, ...
 

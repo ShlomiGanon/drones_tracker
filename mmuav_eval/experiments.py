@@ -88,7 +88,7 @@ def get_pictures(names):
         print("the download stopped, it is continued", flush=True)
     left = [n for n in missing if not have_pictures(n)]
     if left:
-        raise SystemExit(f"STOP: the pictures of {', '.join(left[:5])} could not be downloaded completely")
+        raise SystemExit(f"STOP: the pictures of {', '.join(left[:5])} could not be downloaded completely. They come from modelscope.cn, so this needs the internet.")
 
 
 def check_data(names):
