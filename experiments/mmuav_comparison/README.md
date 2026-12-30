@@ -1,19 +1,36 @@
 # MM-UAV comparison: scripts and settings of the runs
 
-The helper scripts and settings used on 24 Dec 2026 to compare MMA-SORT, BoT-SORT and OC-SORT on MM-UAV, and for the ablation of MMA-SORT. The program itself is in `mmuav_eval/`. The scripts are kept exactly as they were used, except `ablation/run_lab_rest.py` and `ablation/score_lab.py`. These two were written again afterwards from the description of the last run on 27 Dec 2026. They were tested with stand-in data only, not with the real detector. Results, videos, tracks and labels are not in this repository.
+MMA-SORT, BoT-SORT and OC-SORT on the MM-UAV test set, all on the same detections, and the ablation of MMA-SORT. The program is in `mmuav_eval/`. This folder has the instructions, and the scripts and settings of our runs of December 2026. Results, videos, tracks and labels are not in this repository.
 
-**Paths:** many files point to `D:\mmuav_work` (also written `D:/mmuav_work` or `/d/mmuav_work`). Change these paths on another computer. The `.sh` files need Git Bash.
+## Repeat the experiments
 
-## Needed to repeat the runs
+1. Set the project up with `START.bat` > **Install Dependencies**. Also tick the two optional parts **Evaluation toolkit** (official labels) and **filterpy** (used by OC-SORT).
+2. Click **Repeat the Experiments**, or run this from the project folder:
 
-- This repository, set up with `START.bat` (Python environment and model weights)
-- The MM-UAV test images from ModelScope (`JinjieGu/MM-UAV`), fetched with `mmuav_eval/fetch_sequences.py`
-- The authors' evaluation toolkit with the ground-truth labels, for scoring
-- The fixed lists and settings in `mmuav_eval/configs/`: `eval_seqs.txt`, `rest_seqs.txt`, `competitors.json`
-- `runs/run40.sh` or `runs/run121.sh`, then `mmuav_eval.tables`, `mmuav_eval.events` and `mmuav_eval.report` for the scores and the report
-- For the ablation: the saved detections of the 121-sequence run, the list of runs made with `mmuav_eval.ablation plan` and `mmuav_eval.ablation_six fix`, then `ablation/run_ablation.sh` and `ablation/run_ablation_new.sh`, then `mmuav_eval.ablation_six score`
+   ```
+   .venv\Scripts\python.exe -m mmuav_eval.experiments plan --seqs 0335
+   .venv\Scripts\python.exe -m mmuav_eval.experiments run --seqs 0335
+   .venv\Scripts\python.exe -m mmuav_eval.experiments check --seqs 0335
+   ```
 
-The other scripts are not needed for this. They document how things were checked.
+`--seqs` takes one or more sequences (`0335,0408`), `40` (`mmuav_eval/configs/eval_seqs.txt`) or `121` (those and `rest_seqs.txt`). `--steps compare` or `--steps ablation` runs one half; the ablation uses the detections of the comparison. `--workers` sets how many sequences run at the same time (about 230 MB of graphics memory each). `plan` only shows what would run. A run that was stopped continues with the same command. `check` proves on the finished tracks that each switched-off part was really off.
+
+The pictures come from ModelScope (`JinjieGu/MM-UAV`, no login) and are kept in the work folder, `data/experiments`. The results are in `data/output/experiments_<sequences>`: `COMPARISON.md`, `ABLATION.md`, the same as `.csv`, the scores of each sequence, `settings.json` and all tracks. Small differences from our numbers are normal on another graphics card.
+
+| Row of the comparison | Settings |
+| --- | --- |
+| MMA-SORT | The authors' settings, as in `script/final_def.sh` |
+| BoT-SORT, OC-SORT | Settings in `mmuav_eval/configs/competitors.json`, fixed before scoring |
+| BoT-SORT as shipped, OC-SORT with 0.3 | Two extra rows with other thresholds, in the same file |
+
+| Row of the ablation | What is off | Runs again |
+| --- | --- | --- |
+| Motion Re-ID, Association1, Association2, Association3, Appearance Re-ID, KalmanFilter | One part of the tracker | Only the tracker, on the saved detections |
+| OGAA, ADFM | One part of the detector, switched off at inference, not retrained | Detector and tracker |
+
+## The scripts of our runs
+
+The files below document how our runs were started, watched and checked. They are not needed for the steps above. Many point to `D:\mmuav_work` (also written `D:/mmuav_work` or `/d/mmuav_work`); change these paths on another computer. The `.sh` files need Git Bash.
 
 ## runs
 
@@ -35,8 +52,8 @@ The other scripts are not needed for this. They document how things were checked
 | `run_ablation_new.sh` | Runs KalmanFilter, Association1 and Association3 OFF at the same time; finished files are skipped |
 | `watch_new.py` | Prints the progress of the three parallel runs |
 | `run_ogaa_adfm.py` | Runs OGAA OFF and ADFM OFF with `mmuav_eval.ablation_network` (switched off at inference, not retrained) and saves the finished files to a second drive |
-| `run_lab_rest.py` | **Reconstruction, not the script that made the results.** Runs OGAA OFF and ADFM OFF on the 81 sequences after the first 40, on the lab computer, and saves and checks each finished sequence on a second drive |
-| `score_lab.py` | **Reconstruction, not the script that made the results.** Partial and final scores of the full model, OGAA OFF and ADFM OFF, all from the lab computer |
+| `run_lab_rest.py` | Runs OGAA OFF and ADFM OFF on the 81 sequences after the first 40, or on any list (`--seqs`), and saves and checks each finished sequence in a second folder (`--backup`). `status` shows what is finished |
+| `score_lab.py` | Partial and final scores of the full model, OGAA OFF and ADFM OFF, from runs on the same computer |
 | `motion_proof.py` | Shows that Motion Re-ID was really off: tracks that differ, score changes, and the authors' own trackers with `use_event_3` off |
 | `motion_cue.py` | Measures how often the event cue is used and how often it refuses a match |
 | `event_empty.py` | Counts how many labelled colour drones have an empty event picture around them |

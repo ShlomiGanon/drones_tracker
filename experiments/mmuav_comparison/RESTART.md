@@ -6,7 +6,7 @@ The work: MMA-SORT on the 121 test sequences of MM-UAV in three versions: full m
 
 | What | Where |
 | --- | --- |
-| Code | This branch, `feature/mmuav-comparison` |
+| Code | This repository, branch `main` |
 | Results, progress and scores | `F:\saved`; start with `PROGRESS.md` |
 | Finished sequences of the 81 | `F:\saved\ablation_work\second_computer_81`; `progress.json` lists them |
 | Weights, five files | [Google Drive folder of the authors](https://drive.google.com/drive/folders/1MaQk8MA_63wHam6Bwr44NYHIg4pPl1qd); size and SHA256 in `repo/checksums.txt` |
@@ -23,7 +23,7 @@ The work: MMA-SORT on the 121 test sequences of MM-UAV in three versions: full m
 
 Use a work folder with English letters only, no spaces, and never the text `rgb` in its path. Below it is `C:\mmuav_work`.
 
-1. Clone the repository to `C:\mmuav_work\drones_tracker` and check out this branch.
+1. Clone the repository to `C:\mmuav_work\drones_tracker` and check out the branch `main`.
 2. Make the environment and install the packages:
 
    ```

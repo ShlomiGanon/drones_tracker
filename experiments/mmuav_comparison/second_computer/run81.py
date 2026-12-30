@@ -260,7 +260,7 @@ class Backup:
                 f"| Time left | {'about %.1f hours' % (left / 3600) if left else '-'} |", f"| Last good backup | {self.p['last_good_backup'] or 'none yet'} |",
                 f"| Failures | {', '.join(sorted(self.p['failures'])) or 'none'} |", f"| Next sequence | {following(d) or 'none'} |", f"| Written | {now()} |", "",
                 "Versions: FULL_MODEL, OGAA_OFF, ADFM_OFF. OGAA and ADFM are switched off at inference, not retrained. Files: `ablation_work/second_computer_81`.",
-                "How to continue on an empty computer: `experiments/mmuav_comparison/RESTART.md` in the private GitHub repository `drones_tracker`, branch `feature/mmuav-comparison`.", END]
+                "How to continue on an empty computer: `experiments/mmuav_comparison/RESTART.md` in the GitHub repository `drones_tracker`, branch `main`.", END]
         a, b = old.find(START), old.find(END)
         new = "\n".join(rows) + ("\n\n" + old if a < 0 or b < 0 else old[b + len(END):])
         if a > 0:
