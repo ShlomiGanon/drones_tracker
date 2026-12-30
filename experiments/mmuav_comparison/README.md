@@ -15,7 +15,7 @@ MMA-SORT, BoT-SORT and OC-SORT on the MM-UAV test set, all on the same detection
 
 `--seqs` takes one or more sequences (`0335,0408`), `40` (`mmuav_eval/configs/eval_seqs.txt`) or `121` (those and `rest_seqs.txt`). `--steps compare` or `--steps ablation` runs one half; the ablation uses the detections of the comparison. `--workers` sets how many sequences run at the same time (about 230 MB of graphics memory each). `plan` only shows what would run. A run that was stopped continues with the same command. `check` proves on the finished tracks that each switched-off part was really off.
 
-The pictures come from ModelScope (`JinjieGu/MM-UAV`, no login) and are kept in the work folder, `data/experiments`. The results are in `data/output/experiments_<sequences>`: `COMPARISON.md`, `ABLATION.md`, the same as `.csv`, the scores of each sequence, `settings.json` and all tracks. Small differences from our numbers are normal on another graphics card.
+The pictures come from ModelScope (`JinjieGu/MM-UAV`, no login) and are kept in the work folder, `data/experiments`. The results are in `data/output/experiments_<sequences>`: `COMPARISON.md`, `ABLATION.md`, the same as `.csv`, the scores of each sequence, `settings.json` and all tracks. On the graphics card of our runs (NVIDIA RTX A4000), sequence `0335` gives exactly our detections and tracks. On another card the numbers differ slightly, and in a single sequence a tiny difference can swap two crossing drones: with a GRID T4, OGAA OFF on the thermal camera of `0335` gave a HOTA of 62.5 instead of 71.1.
 
 | Row of the comparison | Settings |
 | --- | --- |
