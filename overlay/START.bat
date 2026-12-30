@@ -923,7 +923,9 @@ function Invoke-Experiments {
         Say-Step 'MM-UAV: repeating the experiments'
         $rc = Invoke-Logged $Py ($base + @('run') + $rest)
         $where = ($script:LastLines | Where-Object { $_.StartsWith('RESULTS=') } | Select-Object -Last 1) -replace '^RESULTS=', ''
-        if ($rc -ne 0 -or -not $where) { Show-Error "The experiments stopped with an error.`n`nThe details are in the black window and in the 'logs' folder. Finished parts are kept: click the button again to continue."; return }
+        $why = $script:LastLines | Where-Object { $_.StartsWith('STOP: ') } | Select-Object -Last 1
+        if ($why) { $why = "`n`n" + $why.Substring(6) }
+        if ($rc -ne 0 -or -not $where) { Show-Error "The experiments stopped with an error.$why`n`nThe details are in the black window and in the 'logs' folder. Finished parts are kept: click the button again to continue."; return }
         if (Ask-YesNo "Finished!`n`nThe tables are in COMPARISON.md and ABLATION.md in:`n$where`n`nOpen this folder now?") { Start-Process explorer.exe -ArgumentList ('"' + $where + '"') }
     } finally { Pop-Location }
 }
